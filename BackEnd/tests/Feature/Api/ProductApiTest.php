@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Color;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\Size;
 use Database\Seeders\BrandSeeder;
@@ -697,5 +698,100 @@ class ProductApiTest extends TestCase
         $response = $this->getJson("/api/products?search={$longTerm}");
         $response->assertStatus(422)
                  ->assertJsonValidationErrors(['search']);
+    }
+
+    public function test_list_color_image_priority_and_main_image_isolation(): void
+    {
+        $category = Category::where('slug', 'jackets-blazers')->firstOrFail();
+        $size = Size::firstOrFail();
+        $colors = Color::take(3)->get();
+        $colorA = $colors[0];
+        $colorB = $colors[1];
+        $colorC = $colors[2];
+
+        $product = Product::create([
+            'category_id'  => $category->id,
+            'name'         => 'Test Priority Blazer',
+            'slug'         => 'test-priority-blazer',
+            'base_price'   => 1500000,
+            'status'       => 'active',
+            'published_at' => now()->subDay(),
+        ]);
+
+        foreach ([$colorA, $colorB, $colorC] as $idx => $c) {
+            ProductVariant::create([
+                'product_id'     => $product->id,
+                'color_id'       => $c->id,
+                'size_id'        => $size->id,
+                'sku'            => "TEST-PRIO-{$idx}",
+                'stock_quantity' => 5,
+                'is_active'      => true,
+            ]);
+        }
+
+        // Color A: gallery image has lower sort_order (0), main image has sort_order (1)
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/a-gallery.jpg',
+            'is_main'    => false,
+            'sort_order' => 0,
+        ]);
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/a-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 1,
+        ]);
+
+        // Color B: no is_main=true, should pick lowest sort_order (1)
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/b-second.jpg',
+            'is_main'    => false,
+            'sort_order' => 2,
+        ]);
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/b-first.jpg',
+            'is_main'    => false,
+            'sort_order' => 1,
+        ]);
+
+        // Color C: no images at all, should fall back to product-level main image (or null when none)
+
+        $response = $this->getJson('/api/products?search=Test+Priority+Blazer');
+        $response->assertStatus(200);
+        $item = $response->json('data.0');
+
+        // Without product-level main image (color_id IS NULL, is_main = true), main_image must be null
+        $this->assertNull($item['main_image']);
+
+        $colorsByName = collect($item['colors'])->keyBy('name');
+        $this->assertEquals('https://example.com/a-main.jpg', $colorsByName[$colorA->name]['image_url']);
+        $this->assertEquals('https://example.com/b-first.jpg', $colorsByName[$colorB->name]['image_url']);
+        $this->assertNull($colorsByName[$colorC->name]['image_url']);
+
+        // Now add a product-level main image (color_id = null, is_main = true)
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => null,
+            'image_url'  => 'https://example.com/product-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+
+        $response2 = $this->getJson('/api/products?search=Test+Priority+Blazer');
+        $response2->assertStatus(200);
+        $item2 = $response2->json('data.0');
+        $colorsByName2 = collect($item2['colors'])->keyBy('name');
+
+        $this->assertEquals('https://example.com/product-main.jpg', $item2['main_image']['url']);
+        $this->assertEquals('https://example.com/a-main.jpg', $colorsByName2[$colorA->name]['image_url']);
+        $this->assertEquals('https://example.com/b-first.jpg', $colorsByName2[$colorB->name]['image_url']);
+        $this->assertEquals('https://example.com/product-main.jpg', $colorsByName2[$colorC->name]['image_url']);
     }
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { categoryService } from '@/services/api/categoryService'
-import { productService } from '@/services/api/productService'
 import { HOME_CONFIG, type CategoryGridSectionConfig, type HomeGender } from '@/config/homeSections'
 import styles from './CategoryIconGrid.module.scss'
 
@@ -18,7 +17,6 @@ interface DisplayCategoryItem {
 
 export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridProps) => {
   const [categories, setCategories] = useState<DisplayCategoryItem[]>([])
-  const [categoryImages, setCategoryImages] = useState<Record<string, string>>({})
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [prevGender, setPrevGender] = useState(gender)
@@ -26,7 +24,6 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
   if (prevGender !== gender) {
     setPrevGender(gender)
     setCategories([])
-    setCategoryImages({})
     setImageErrors({})
     setIsLoading(true)
   }
@@ -43,19 +40,13 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
         // 1. Lọc theo giới tính:
         // - Nữ: các danh mục lá thuộc women + danh mục gốc cũ jackets-blazers, dresses
         // - Nam: các danh mục lá thuộc men
-        const leafCandidates: {
-          name: string
-          slug: string
-          imageUrl: string | null
-          productsCount?: number
-        }[] = []
+        const leafCandidates: DisplayCategoryItem[] = []
         const seenSlugs = new Set<string>()
 
         const addCandidate = (item: {
           name: string
           slug: string
           imageUrl?: string | null
-          productsCount?: number
         }) => {
           if (hiddenSet.has(item.slug) || seenSlugs.has(item.slug)) return
           seenSlugs.add(item.slug)
@@ -63,7 +54,6 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
             name: item.name,
             slug: item.slug,
             imageUrl: item.imageUrl || null,
-            productsCount: item.productsCount,
           })
         }
 
@@ -82,75 +72,9 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
           }
         })
 
-        // 2. Chỉ giữ các danh mục lá có ít nhất 1 sản phẩm published
-        const validatedLeaves: DisplayCategoryItem[] = []
-        const fallbackCheckCats: typeof leafCandidates = []
-
-        for (const cat of leafCandidates) {
-          if (typeof cat.productsCount === 'number') {
-            if (cat.productsCount > 0) {
-              validatedLeaves.push({
-                name: cat.name,
-                slug: cat.slug,
-                imageUrl: cat.imageUrl,
-              })
-            }
-          } else {
-            fallbackCheckCats.push(cat)
-          }
-        }
-
-        if (fallbackCheckCats.length > 0) {
-          const checks = await Promise.allSettled(
-            fallbackCheckCats.map(async (cat) => {
-              const res = await productService.getProducts(
-                { category: cat.slug, perPage: 1 },
-                signal
-              )
-              return { cat, hasProduct: (res.items || []).length > 0 }
-            })
-          )
-
-          checks.forEach((res) => {
-            if (res.status === 'fulfilled' && res.value.hasProduct) {
-              validatedLeaves.push({
-                name: res.value.cat.name,
-                slug: res.value.cat.slug,
-                imageUrl: res.value.cat.imageUrl,
-              })
-            }
-          })
-        }
-
         if (!signal.aborted) {
-          setCategories(validatedLeaves)
+          setCategories(leafCandidates)
           setIsLoading(false)
-        }
-
-        // 3. Với các danh mục chưa có ảnh đại diện do admin upload, lấy ảnh sản phẩm đầu tiên làm fallback
-        const missingImageCats = validatedLeaves.filter((c) => !c.imageUrl)
-        if (missingImageCats.length > 0) {
-          const imageResults = await Promise.allSettled(
-            missingImageCats.map(async (cat) => {
-              const res = await productService.getProducts(
-                { category: cat.slug, perPage: 1 },
-                signal
-              )
-              const firstImg =
-                res.items[0]?.mainImage?.url || res.items[0]?.featuredImage || null
-              return { slug: cat.slug, img: firstImg }
-            })
-          )
-
-          if (!signal.aborted) {
-            const imgMap: Record<string, string> = {}
-            imageResults.forEach((result) => {
-              if (result.status === 'fulfilled' && result.value.img) {
-                imgMap[result.value.slug] = result.value.img
-              }
-            })
-            setCategoryImages(imgMap)
-          }
         }
       } catch {
         if (!signal.aborted) {
@@ -196,9 +120,7 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
                 </div>
               ))
             : categories.map((cat, index) => {
-                const directImage = cat.imageUrl
-                const fallbackProductImg = categoryImages[cat.slug]
-                const finalImageSrc = directImage || fallbackProductImg
+                const finalImageSrc = cat.imageUrl || null
                 const hasError = imageErrors[cat.slug]
                 const initial = cat.name.trim().charAt(0).toUpperCase()
 

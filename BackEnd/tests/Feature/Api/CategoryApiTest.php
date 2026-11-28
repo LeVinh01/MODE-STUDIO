@@ -86,4 +86,21 @@ class CategoryApiTest extends TestCase
         $this->assertCount(2, $response2->json('data'));
         $this->assertNull(collect($response2->json('data'))->firstWhere('slug', 'men'));
     }
+
+    public function test_returns_category_image_url_and_zero_product_categories(): void
+    {
+        Category::where('slug', 'dresses')->update(['image_url' => '/storage/categories/dresses.webp']);
+
+        $response = $this->getJson('/api/categories');
+        $response->assertStatus(200);
+
+        $women = collect($response->json('data'))->firstWhere('slug', 'women');
+        $dresses = collect($women['children'])->firstWhere('slug', 'dresses');
+        $coats = collect($women['children'])->firstWhere('slug', 'women-coats');
+
+        $this->assertNotNull($dresses);
+        $this->assertStringEndsWith('/storage/categories/dresses.webp', $dresses['image_url']);
+        $this->assertEquals(0, $coats['products_count']);
+        $this->assertNull($coats['image_url']);
+    }
 }

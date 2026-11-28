@@ -9,6 +9,10 @@ class ProductListResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $productMainImage = $this->relationLoaded('images')
+            ? $this->images->first(fn($img) => $img->color_id === null && (bool) $img->is_main)
+            : null;
+
         // available_colors lọc trùng màu từ variants active đã eager load
         $availableColors = [];
         $colors = [];
@@ -28,13 +32,17 @@ class ProductListResource extends JsonResource
                 'hex_code' => $v->color->hex_code,
             ])->all();
 
-            $colors = $uniqueVariants->take(8)->map(function ($v) use ($imagesByColor) {
+            $colors = $uniqueVariants->take(8)->map(function ($v) use ($imagesByColor, $productMainImage) {
                 $c = $v->color;
-                $firstImg = $imagesByColor->get($c->id)?->first();
+                $colorImages = $imagesByColor->get($c->id);
+                $selectedImg = $colorImages?->first(fn($img) => (bool) $img->is_main)
+                    ?? $colorImages?->first()
+                    ?? $productMainImage;
+
                 return [
                     'name'      => $c->name,
                     'hex'       => $c->hex_code,
-                    'image_url' => $firstImg?->image_url,
+                    'image_url' => $selectedImg?->image_url,
                 ];
             })->all();
         }
@@ -72,12 +80,17 @@ class ProductListResource extends JsonResource
                     'slug' => $this->brand->slug,
                 ] : null;
             }),
-            'main_image'       => $this->whenLoaded('mainImage', function () {
-                return $this->mainImage ? [
-                    'url'      => $this->mainImage->image_url,
-                    'alt_text' => $this->mainImage->alt_text,
-                ] : null;
-            }),
+            'main_image'       => $this->relationLoaded('images')
+                ? ($productMainImage ? [
+                    'url'      => $productMainImage->image_url,
+                    'alt_text' => $productMainImage->alt_text,
+                ] : null)
+                : $this->whenLoaded('mainImage', function () {
+                    return $this->mainImage ? [
+                        'url'      => $this->mainImage->image_url,
+                        'alt_text' => $this->mainImage->alt_text,
+                    ] : null;
+                }),
             'available_colors' => $availableColors,
             'colors'           => $colors,
         ];

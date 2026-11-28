@@ -30,8 +30,11 @@ const ProductTile: React.FC<ProductTileProps> = ({ product }) => {
           imageUrl: null,
         })) ?? []
 
+  const fallbackProductImage =
+    product.mainImage?.url || product.featuredImage || '/images/placeholder.jpg'
+
   const [activeImage, setActiveImage] = useState<string>(
-    product.featuredImage || product.mainImage?.url || '/images/placeholder.jpg'
+    colorList[0]?.imageUrl || fallbackProductImage
   )
   const [selectedColorName, setSelectedColorName] = useState<string>(
     colorList[0]?.name || ''
@@ -45,10 +48,8 @@ const ProductTile: React.FC<ProductTileProps> = ({ product }) => {
     e.preventDefault()
     e.stopPropagation()
     setSelectedColorName(color.name)
-    if (color.imageUrl) {
-      setActiveImage(color.imageUrl)
-      setImageError(false)
-    }
+    setActiveImage(color.imageUrl || fallbackProductImage)
+    setImageError(false)
   }
 
   const hasDiscount = Boolean(

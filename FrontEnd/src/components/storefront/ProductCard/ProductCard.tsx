@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react'
+import { useState, type HTMLAttributes, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Heart } from 'lucide-react'
 import type { Product } from '@/types/product'
@@ -54,28 +54,58 @@ export const ProductCard = ({
         ? isProductNew(product.publishedAt)
         : Boolean(product.isNew)
 
-  // Nguồn ảnh: ưu tiên mainImage, sau đó featuredImage, sau đó biến thể đầu tiên
-  const imageSrc =
-    product.mainImage?.url ||
-    product.featuredImage ||
-    primaryVariant?.images?.[0]
-
-  // Danh sách chấm màu (Color swatches): ưu tiên availableColors từ API, fallback deduplicate variants
-  const uniqueColors: Array<{ color: string; colorHex?: string }> =
-    product.availableColors && product.availableColors.length > 0
-      ? product.availableColors.map((c) => ({
+  // Danh sách chấm màu (Color swatches): ưu tiên product.colors (có imageUrl theo màu), fallback availableColors / variants
+  const uniqueColors: Array<{ color: string; colorHex?: string; imageUrl?: string | null }> =
+    product.colors && product.colors.length > 0
+      ? product.colors.map((c) => ({
           color: c.name,
-          colorHex: c.hexCode,
+          colorHex: c.hex ?? undefined,
+          imageUrl: c.imageUrl,
         }))
-      : product.variants?.reduce<Array<{ color: string; colorHex?: string }>>(
-          (acc, variant) => {
-            if (!acc.some((c) => c.color === variant.color)) {
-              acc.push({ color: variant.color, colorHex: variant.colorHex })
-            }
-            return acc
-          },
-          [],
-        ) ?? []
+      : product.availableColors && product.availableColors.length > 0
+        ? product.availableColors.map((c) => ({
+            color: c.name,
+            colorHex: c.hexCode,
+            imageUrl: null,
+          }))
+        : product.variants?.reduce<
+            Array<{ color: string; colorHex?: string; imageUrl?: string | null }>
+          >(
+            (acc, variant) => {
+              if (!acc.some((c) => c.color === variant.color)) {
+                acc.push({
+                  color: variant.color,
+                  colorHex: variant.colorHex,
+                  imageUrl: variant.images?.[0] ?? null,
+                })
+              }
+              return acc
+            },
+            [],
+          ) ?? []
+
+  const [selectedColorName, setSelectedColorName] = useState<string>(
+    uniqueColors[0]?.color || '',
+  )
+  const [imageError, setImageError] = useState(false)
+
+  const selectedColor =
+    uniqueColors.find((c) => c.color === selectedColorName) ?? uniqueColors[0]
+
+  // Nguồn ảnh: ưu tiên ảnh của màu đang chọn, sau đó mainImage, featuredImage, biến thể đầu tiên
+  const imageSrc = !imageError
+    ? selectedColor?.imageUrl ||
+      product.mainImage?.url ||
+      product.featuredImage ||
+      primaryVariant?.images?.[0]
+    : undefined
+
+  const handleColorClick = (e: MouseEvent<HTMLButtonElement>, colorName: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setSelectedColorName(colorName)
+    setImageError(false)
+  }
 
   // Kiểm tra cờ tính năng Wishlist (mặc định tắt)
   const isWishlistEnabled = import.meta.env.VITE_ENABLE_WISHLIST === 'true'
@@ -90,6 +120,7 @@ export const ProductCard = ({
             alt={product.mainImage?.altText || product.name}
             className={styles.image}
             loading="lazy"
+            onError={() => setImageError(true)}
             width={300}
             height={400}
           />
@@ -167,17 +198,24 @@ export const ProductCard = ({
 
         {/* Color swatches (Ẩn ở chế độ compact để thẻ gọn gàng) */}
         {!compact && uniqueColors.length > 0 && (
-          <div className={styles.swatchList} aria-label="Màu sắc sẵn có">
-            {uniqueColors.map((colorItem) => (
-              <span
-                key={colorItem.color}
-                className={styles.swatchDot}
-                style={{
-                  backgroundColor: colorItem.colorHex || 'var(--color-taupe)',
-                }}
-                title={colorItem.color}
-              />
-            ))}
+          <div className={styles.swatchList} role="group" aria-label="Màu sắc sẵn có">
+            {uniqueColors.map((colorItem) => {
+              const isSelected = colorItem.color === selectedColorName
+              return (
+                <button
+                  key={colorItem.color}
+                  type="button"
+                  className={cn(styles.swatchDot, isSelected && styles.swatchDotSelected)}
+                  style={{
+                    backgroundColor: colorItem.colorHex || 'var(--color-taupe)',
+                  }}
+                  onClick={(e) => handleColorClick(e, colorItem.color)}
+                  aria-label={colorItem.color}
+                  aria-pressed={isSelected}
+                  title={colorItem.color}
+                />
+              )
+            })}
           </div>
         )}
       </div>
