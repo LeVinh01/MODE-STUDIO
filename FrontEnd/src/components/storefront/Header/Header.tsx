@@ -24,23 +24,100 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
   const location = useLocation()
   const user = useAppSelector(selectCurrentUser)
   const isMobileMenuOpen = useAppSelector((state) => state.ui.isMobileMenuOpen)
+  const isCartDrawerOpen = useAppSelector((state) => state.ui.isCartDrawerOpen)
 
-  // Account dropdown & mobile search states
+  const pathname = location.pathname
+  const search = location.search
+  const isHomePage =
+    pathname === '/' || pathname === '/nu' || pathname === '/nam'
+
+  const [headerTheme, setHeaderTheme] = useState<'dark' | 'light'>(() =>
+    isHomePage ? 'dark' : 'light'
+  )
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false)
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
 
-  // Close account menu & mobile search on route change
-  const currentPath = location.pathname + location.search
+  // Close account menu & mobile search on route change, reset initial theme
+  const currentPath = pathname + search
   const [prevPath, setPrevPath] = useState(currentPath)
   if (prevPath !== currentPath) {
     setPrevPath(currentPath)
     setIsAccountMenuOpen(false)
     setIsMobileSearchOpen(false)
+    setHeaderTheme(isHomePage ? 'dark' : 'light')
   }
 
+  const headerRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const accountTriggerRef = useRef<HTMLButtonElement>(null)
+
+  const isOverlayOpen = isMobileMenuOpen || isCartDrawerOpen || isAccountMenuOpen
+
+  // Section theme detection (rAF-throttled scroll/resize + MutationObserver) for Home pages
+  useEffect(() => {
+    if (!isHomePage) return
+
+    let rafId: number | null = null
+
+    const detectTheme = () => {
+      const headerEl = headerRef.current
+      const headerHeight = headerEl ? headerEl.offsetHeight : 64
+      const headerCenterY = headerHeight / 2
+
+      const sections = document.querySelectorAll<HTMLElement>('[data-header-theme]')
+      let detectedTheme: 'dark' | 'light' = 'dark'
+      let closestSection: HTMLElement | null = null
+      let closestDist = -Infinity
+
+      for (let i = 0; i < sections.length; i++) {
+        const sec = sections[i]
+        const rect = sec.getBoundingClientRect()
+        if (rect.top <= headerCenterY && rect.bottom > headerCenterY) {
+          closestSection = sec
+          break
+        }
+        if (rect.top <= headerCenterY && rect.top > closestDist) {
+          closestDist = rect.top
+          closestSection = sec
+        }
+      }
+
+      if (closestSection) {
+        const theme = closestSection.getAttribute('data-header-theme')
+        if (theme === 'dark' || theme === 'light') {
+          detectedTheme = theme
+        }
+      }
+
+      setHeaderTheme(detectedTheme)
+    }
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        detectTheme()
+        rafId = null
+      })
+    }
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate, { passive: true })
+
+    const observer = new MutationObserver(() => {
+      scheduleUpdate()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    detectTheme()
+
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+      observer.disconnect()
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+    }
+  }, [isHomePage, pathname])
 
   // Click outside & Escape for account dropdown
   useEffect(() => {
@@ -85,16 +162,28 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
   }
 
   // Active navigation states derived from URL
-  const pathname = location.pathname
-  const search = location.search
-
   const isWomenActive = pathname === '/' || pathname === '/nu'
   const isMenActive = pathname === '/nam'
   const isAccessoriesActive =
     pathname === '/products' && search.includes('category=accessories')
 
+  const activeTheme = isHomePage ? headerTheme : 'light'
+  const logoSrc =
+    activeTheme === 'dark' && !isOverlayOpen
+      ? BRAND_LOGOS.cream
+      : BRAND_LOGOS.burgundy
+
   return (
-    <header className={styles.header} role="banner">
+    <header
+      ref={headerRef}
+      className={cn(
+        styles.header,
+        isHomePage ? styles.homeHeader : styles.solidSticky,
+        activeTheme === 'dark' ? styles.themeDark : styles.themeLight,
+        isOverlayOpen && styles.overlayOpen
+      )}
+      role="banner"
+    >
       <div className={styles.container}>
         {/* Left Section: Mobile Hamburger Toggle + Brand Logo + Nav Items */}
         <div className={styles.leftSection}>
@@ -108,7 +197,7 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
             <Menu size={22} />
           </button>
 
-          {/* OMBRE Logo */}
+          {/* OMBRE Logo (cream on dark, burgundy on light) */}
           <Link
             to="/"
             className={styles.logoLink}
@@ -116,10 +205,10 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
           >
             {!logoFailed ? (
               <img
-                src={BRAND_LOGOS.cream}
+                src={logoSrc}
                 alt={BRAND_NAME}
-                width={88}
-                height={56}
+                width={57}
+                height={36}
                 className={styles.logoImg}
                 onError={() => setLogoFailed(true)}
               />
@@ -128,7 +217,7 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
             )}
           </Link>
 
-          {/* Desktop Nav: NỮ, NAM, PHỤ KIỆN (Uniqlo style underline) */}
+          {/* Desktop Nav: NỮ, NAM, PHỤ KIỆN */}
           <nav className={styles.desktopNav} aria-label="Điều hướng danh mục">
             <Link
               to="/"
@@ -154,9 +243,8 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
           </nav>
         </div>
 
-        {/* Right Section: Pill Search + Account Menu + Cart Icon */}
+        {/* Right Section: White Pill Search + Account Menu + Cart Icon */}
         <div className={styles.rightSection}>
-          {/* Desktop Search Bar & Mobile Search Overlay */}
           <HeaderSearchBar
             isMobileSearchOpen={isMobileSearchOpen}
             onCloseMobileSearch={() => setIsMobileSearchOpen(false)}
@@ -227,7 +315,7 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
                   </Link>
 
                   <Link
-                    to="/account/orders"
+                    to="/orders"
                     className={styles.dropdownItem}
                     role="menuitem"
                     onClick={() => setIsAccountMenuOpen(false)}

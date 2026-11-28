@@ -1,15 +1,208 @@
 @use '@/styles/abstracts' as *;
 
 .header {
+  width: 100%;
+  transition:
+    background 200ms ease,
+    background-color 200ms ease,
+    color 200ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+}
+
+/* 1. Solid Sticky Header for non-home pages (reserves layout flow so content is never hidden) */
+.solidSticky {
   position: sticky;
+  top: 0;
+  z-index: $z-sticky;
+  background: var(--color-bg-primary, #ffffff);
+  background-color: var(--color-bg-primary, #ffffff);
+  border-bottom: 1px solid var(--color-border-subtle, #e8e4dd);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(26, 24, 22, 0.04));
+}
+
+/* 2. Fixed Adaptive Header for Home pages (hero sits underneath) */
+.homeHeader {
+  position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  z-index: 1000;
-  width: 100%;
-  background-color: #111111;
-  border-bottom: 1px solid #222222;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  z-index: $z-sticky;
+  background-color: transparent;
+  border-bottom: none;
+  box-shadow: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 28px;
+    pointer-events: none;
+    transition:
+      background 200ms ease,
+      opacity 200ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+  }
+}
+
+/* 3. Adaptive Theme: DARK (over hero / dark sections) */
+.themeDark {
+  &.homeHeader {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.55) 100%
+    );
+
+    &::after {
+      background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.55) 0%,
+        rgba(0, 0, 0, 0) 100%
+      );
+    }
+  }
+
+  .logoText {
+    color: #ffffff;
+  }
+
+  .navLink {
+    color: #ffffff;
+    opacity: 0.9;
+
+    &:hover,
+    &.active {
+      color: #ffffff;
+      opacity: 1;
+    }
+
+    &::after {
+      background-color: #ffffff;
+    }
+  }
+
+  .mobileMenuToggle,
+  .actionButton {
+    color: #ffffff;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+    }
+  }
+
+  .cartBadge {
+    background-color: #ffffff;
+    color: #1a1a1a;
+  }
+}
+
+/* 4. Adaptive Theme: LIGHT (over category grid, product rows, footer, non-home pages) */
+.themeLight {
+  &.homeHeader {
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0.85) 100%
+    );
+
+    &::after {
+      background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.85) 0%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+  }
+
+  .logoText {
+    color: #1a1a1a;
+  }
+
+  .navLink {
+    color: #1a1a1a;
+    opacity: 0.85;
+
+    &:hover,
+    &.active {
+      color: #1a1a1a;
+      opacity: 1;
+    }
+
+    &::after {
+      background-color: #1a1a1a;
+    }
+  }
+
+  .mobileMenuToggle,
+  .actionButton {
+    color: #1a1a1a;
+
+    &:hover {
+      background-color: rgba(0, 0, 0, 0.06);
+      color: #1a1a1a;
+    }
+  }
+
+  .actionButtonActive {
+    background-color: rgba(0, 0, 0, 0.08);
+  }
+
+  .cartBadge {
+    background-color: #1a1a1a;
+    color: #ffffff;
+  }
+}
+
+/* 5. Overlay open (mobile menu, cart drawer, account dropdown) */
+.overlayOpen {
+  background: rgba(255, 255, 255, 0.96);
+
+  &.homeHeader::after {
+    opacity: 0;
+  }
+
+  .logoText {
+    color: #1a1a1a;
+  }
+
+  .navLink {
+    color: #1a1a1a;
+    opacity: 0.9;
+
+    &:hover,
+    &.active {
+      color: #1a1a1a;
+      opacity: 1;
+    }
+
+    &::after {
+      background-color: #1a1a1a;
+    }
+  }
+
+  .mobileMenuToggle,
+  .actionButton {
+    color: #1a1a1a;
+
+    &:hover {
+      background-color: rgba(0, 0, 0, 0.06);
+      color: #1a1a1a;
+    }
+  }
+
+  .cartBadge {
+    background-color: #1a1a1a;
+    color: #ffffff;
+  }
 }
 
 .container {
@@ -17,14 +210,16 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1224px;
   margin: 0 auto;
-  height: 60px;
-  padding: 0 12px;
+  height: 56px;
+  padding: 0 16px;
+  box-sizing: border-box;
 
   @include respond-to('md') {
-    height: 72px;
+    height: 64px;
     padding: 0 24px;
+    gap: 24px;
   }
 }
 
@@ -32,10 +227,11 @@
 .leftSection {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-shrink: 0;
+  gap: 10px;
 
   @include respond-to('md') {
-    gap: 28px;
+    gap: 24px;
   }
 }
 
@@ -43,21 +239,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   background: transparent;
   border: none;
-  color: #ffffff;
   cursor: pointer;
   border-radius: var(--radius-sm, 4px);
-  transition: background-color 150ms ease;
-
-  &:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-  }
+  transition: background-color 150ms ease, color 150ms ease;
 
   &:focus-visible {
-    outline: 2px solid #d8d1c5;
+    outline: 2px solid currentColor;
     outline-offset: 2px;
   }
 
@@ -71,33 +262,33 @@
   align-items: center;
   text-decoration: none;
   border-radius: var(--radius-sm, 4px);
+  flex-shrink: 0;
 
   &:focus-visible {
-    outline: 2px solid #d8d1c5;
+    outline: 2px solid currentColor;
     outline-offset: 4px;
   }
 }
 
 .logoImg {
-  height: 44px;
+  height: 30px;
   width: auto;
   object-fit: contain;
   display: block;
 
   @include respond-to('md') {
-    height: 56px;
+    height: 36px;
   }
 }
 
 .logoText {
   font-family: $font-serif;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: #ffffff;
 
   @include respond-to('md') {
-    font-size: 1.5rem;
+    font-size: 1.375rem;
   }
 }
 
@@ -105,54 +296,42 @@
 .desktopNav {
   display: none;
   align-items: center;
-  gap: 24px;
+  gap: 22px;
 
   @include respond-to('md') {
     display: flex;
   }
 
   @include respond-to('lg') {
-    gap: 32px;
+    gap: 28px;
   }
 }
 
 .navLink {
   position: relative;
   font-family: $font-sans;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: $font-weight-semibold;
-  color: #ffffff;
-  opacity: 0.8;
   text-decoration: none;
   letter-spacing: 0.06em;
-  padding: 8px 2px;
+  padding: 6px 2px;
+  white-space: nowrap;
   transition: opacity 150ms ease, color 150ms ease;
 
-  &:hover {
-    opacity: 1;
-    color: #ffffff;
-  }
-
   &:focus-visible {
-    outline: 2px solid #d8d1c5;
+    outline: 2px solid currentColor;
     outline-offset: 4px;
     border-radius: 2px;
   }
 
-  &.active {
-    opacity: 1;
-    color: #ffffff;
-
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: -6px;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background-color: #ffffff;
-      border-radius: 1px;
-    }
+  &.active::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    border-radius: 1px;
   }
 }
 
@@ -160,10 +339,14 @@
 .rightSection {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-shrink: 0;
+  gap: 4px;
 
   @include respond-to('md') {
-    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 10px;
   }
 }
 
@@ -178,22 +361,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   background: transparent;
   border: none;
   border-radius: 50%;
-  color: #ffffff;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color 150ms ease;
-
-  &:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-  }
+  flex-shrink: 0;
+  transition: background-color 150ms ease, color 150ms ease;
 
   &:focus-visible {
-    outline: 2px solid #d8d1c5;
+    outline: 2px solid currentColor;
     outline-offset: 2px;
   }
 }
@@ -208,20 +387,18 @@
 
 .cartBadge {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 18px;
-  height: 18px;
+  top: 3px;
+  right: 3px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 4px;
-  background-color: #ffffff;
-  color: #111111;
   font-family: $font-sans;
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   font-weight: $font-weight-bold;
-  line-height: 18px;
+  line-height: 17px;
   text-align: center;
   border-radius: 9999px;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 /* Account Dropdown */
@@ -234,12 +411,12 @@
   top: calc(100% + 8px);
   right: 0;
   width: 260px;
-  background-color: #1a1a1a;
-  border: 1px solid #2e2e2e;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
   border-radius: var(--radius-md, 8px);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
   padding: 8px 0;
-  z-index: 1100;
+  z-index: $z-dropdown;
   animation: fadeInDropdown 150ms ease;
 }
 
@@ -271,13 +448,13 @@
   font-family: $font-sans;
   font-size: 0.875rem;
   font-weight: $font-weight-semibold;
-  color: #ffffff;
+  color: #1a1a1a;
 }
 
 .userEmail {
   font-family: $font-sans;
   font-size: 0.75rem;
-  color: #8c857b;
+  color: #666666;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -285,7 +462,7 @@
 
 .dropdownDivider {
   height: 1px;
-  background-color: #2e2e2e;
+  background-color: #eeeeee;
   margin: 6px 0;
 }
 
@@ -295,7 +472,7 @@
   padding: 8px 16px;
   font-family: $font-sans;
   font-size: 0.8125rem;
-  color: #d8d1c5;
+  color: #333333;
   text-decoration: none;
   background: transparent;
   border: none;
@@ -304,21 +481,21 @@
   transition: background-color 120ms ease, color 120ms ease;
 
   &:hover {
-    background-color: #262626;
-    color: #ffffff;
+    background-color: #f5f5f5;
+    color: #111111;
   }
 
   &:focus-visible {
-    outline: 2px solid #d8d1c5;
+    outline: 2px solid #1a1a1a;
     outline-offset: -2px;
   }
 }
 
 .logoutButton {
-  color: #e07a5f;
+  color: #b91c1c;
 
   &:hover {
-    background-color: rgba(224, 122, 95, 0.12);
-    color: #f28482;
+    background-color: rgba(185, 28, 28, 0.08);
+    color: #991b1b;
   }
 }
