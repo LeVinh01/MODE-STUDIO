@@ -86,4 +86,39 @@ class CategoryApiTest extends TestCase
         $this->assertCount(2, $response2->json('data'));
         $this->assertNull(collect($response2->json('data'))->firstWhere('slug', 'men'));
     }
+
+    public function test_category_api_returns_uploaded_image_and_null_for_missing_image(): void
+    {
+        Category::where('slug', 'dresses')->update([
+            'image_url' => 'http://localhost/storage/categories/dresses.webp',
+        ]);
+        Category::where('slug', 'jackets-blazers')->update([
+            'image_url' => null,
+        ]);
+
+        $response = $this->getJson('/api/categories');
+        $response->assertStatus(200);
+
+        $women = collect($response->json('data'))->firstWhere('slug', 'women');
+        $dresses = collect($women['children'])->firstWhere('slug', 'dresses');
+        $jackets = collect($women['children'])->firstWhere('slug', 'jackets-blazers');
+
+        $this->assertSame('http://localhost/storage/categories/dresses.webp', $dresses['image_url']);
+        $this->assertNull($jackets['image_url']);
+    }
+
+    public function test_category_relative_image_url_is_converted_to_full_url(): void
+    {
+        Category::where('slug', 'dresses')->update([
+            'image_url' => '/storage/categories/dresses-rel.webp',
+        ]);
+
+        $response = $this->getJson('/api/categories');
+        $response->assertStatus(200);
+
+        $women = collect($response->json('data'))->firstWhere('slug', 'women');
+        $dresses = collect($women['children'])->firstWhere('slug', 'dresses');
+
+        $this->assertSame(url('/storage/categories/dresses-rel.webp'), $dresses['image_url']);
+    }
 }

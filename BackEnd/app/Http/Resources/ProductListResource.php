@@ -30,7 +30,20 @@ class ProductListResource extends JsonResource
 
             $colors = $uniqueVariants->take(8)->map(function ($v) use ($imagesByColor) {
                 $c = $v->color;
-                $firstImg = $imagesByColor->get($c->id)?->first();
+                $colorImages = $imagesByColor->get($c->id);
+                $firstImg = $colorImages
+                    ? $colorImages->sort(function ($a, $b): int {
+                        $aMain = $a->is_main ? 1 : 0;
+                        $bMain = $b->is_main ? 1 : 0;
+                        if ($aMain !== $bMain) {
+                            return $bMain <=> $aMain;
+                        }
+                        if ((int) $a->sort_order !== (int) $b->sort_order) {
+                            return (int) $a->sort_order <=> (int) $b->sort_order;
+                        }
+                        return (int) $a->id <=> (int) $b->id;
+                    })->first()
+                    : null;
                 return [
                     'name'      => $c->name,
                     'hex'       => $c->hex_code,
@@ -72,12 +85,16 @@ class ProductListResource extends JsonResource
                     'slug' => $this->brand->slug,
                 ] : null;
             }),
-            'main_image'       => $this->whenLoaded('mainImage', function () {
-                return $this->mainImage ? [
-                    'url'      => $this->mainImage->image_url,
-                    'alt_text' => $this->mainImage->alt_text,
-                ] : null;
-            }),
+            'main_image'       => $this->when(
+                $this->relationLoaded('coverImage') || $this->relationLoaded('mainImage') || $this->relationLoaded('images'),
+                function () {
+                    $cover = $this->resolveCoverImage();
+                    return $cover ? [
+                        'url'      => $cover->image_url,
+                        'alt_text' => $cover->alt_text,
+                    ] : null;
+                }
+            ),
             'available_colors' => $availableColors,
             'colors'           => $colors,
         ];

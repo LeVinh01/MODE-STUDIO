@@ -9,10 +9,8 @@ class ProductSuggestionResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $thumbnail = $this->mainImage?->image_url;
-        if (!$thumbnail && $this->relationLoaded('images')) {
-            $thumbnail = $this->images->first()?->image_url;
-        }
+        $cover = $this->resolveCoverImage();
+        $thumbnail = $cover?->image_url;
 
         return [
             'id'        => $this->id,

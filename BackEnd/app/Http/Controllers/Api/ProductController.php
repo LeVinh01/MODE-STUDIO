@@ -28,6 +28,7 @@ class ProductController extends Controller
             ->with([
                 'category',
                 'brand',
+                'coverImage',
                 'mainImage',
                 'images',
                 'variants' => fn($q) => $q->where('is_active', true)->with('color'),
@@ -170,7 +171,9 @@ class ProductController extends Controller
             ->with([
                 'category',
                 'brand',
-                'images' => fn($q) => $q->orderBy('sort_order', 'asc'),
+                'coverImage',
+                'mainImage',
+                'images' => fn($q) => $q->orderByDesc('is_main')->orderBy('sort_order', 'asc')->orderBy('id', 'asc'),
                 'variants' => fn($q) => $q->where('is_active', true)->with(['color', 'size']),
             ])
             ->first();
@@ -199,8 +202,9 @@ class ProductController extends Controller
             ->where('status', ProductStatus::Active)
             ->where('published_at', '<=', now())
             ->with([
+                'coverImage',
                 'mainImage',
-                'images' => fn($imgQuery) => $imgQuery->orderBy('sort_order', 'asc'),
+                'images' => fn($imgQuery) => $imgQuery->orderByDesc('is_main')->orderBy('sort_order', 'asc')->orderBy('id', 'asc'),
             ]);
 
         $this->applyNameSearch($query, $q);

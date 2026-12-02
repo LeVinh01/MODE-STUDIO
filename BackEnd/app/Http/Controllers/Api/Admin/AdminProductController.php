@@ -21,7 +21,7 @@ class AdminProductController extends Controller
     public function index(AdminProductIndexRequest $request): AnonymousResourceCollection
     {
         $query = Product::query()
-            ->with(['category', 'brand', 'mainImage'])
+            ->with(['category', 'brand', 'coverImage', 'mainImage'])
             ->withCount(['variants' => fn($q) => $q->withoutTrashed()])
             ->withSum(['variants as total_stock' => fn($q) => $q->withoutTrashed()], 'stock_quantity');
 
@@ -60,7 +60,7 @@ class AdminProductController extends Controller
             'category',
             'brand',
             'variants' => fn($q) => $q->withTrashed()->with(['color', 'size']),
-            'images'   => fn($q) => $q->with('color')->orderBy('sort_order', 'asc'),
+            'images'   => fn($q) => $q->with('color')->orderByDesc('is_main')->orderBy('sort_order', 'asc')->orderBy('id', 'asc'),
         ])->findOrFail($id);
 
         return new AdminProductDetailResource($product);
@@ -142,7 +142,7 @@ class AdminProductController extends Controller
             'category',
             'brand',
             'variants' => fn($q) => $q->withTrashed()->with(['color', 'size']),
-            'images'   => fn($q) => $q->with('color')->orderBy('sort_order', 'asc'),
+            'images'   => fn($q) => $q->with('color')->orderByDesc('is_main')->orderBy('sort_order', 'asc')->orderBy('id', 'asc'),
         ]);
 
         return new AdminProductDetailResource($product);

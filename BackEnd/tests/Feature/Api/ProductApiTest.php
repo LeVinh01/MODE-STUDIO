@@ -698,4 +698,129 @@ class ProductApiTest extends TestCase
         $response->assertStatus(422)
                  ->assertJsonValidationErrors(['search']);
     }
+
+    public function test_product_images_follow_deterministic_ordering_is_main_sort_order_id(): void
+    {
+        $category = Category::where('slug', 'dresses')->firstOrFail();
+        $colorA = Color::firstOrFail();
+        $colorB = Color::where('id', '!=', $colorA->id)->firstOrFail();
+        $size = Size::firstOrFail();
+
+        $product = Product::create([
+            'category_id'  => $category->id,
+            'name'         => 'Váy Deterministic Image Test',
+            'slug'         => 'vay-deterministic-image-test',
+            'base_price'   => 990000,
+            'gender'       => 'women',
+            'status'       => 'active',
+            'published_at' => now()->subDay(),
+        ]);
+
+        ProductVariant::create([
+            'product_id'     => $product->id,
+            'color_id'       => $colorA->id,
+            'size_id'        => $size->id,
+            'sku'            => 'DET-A-S',
+            'stock_quantity' => 5,
+            'is_active'      => true,
+        ]);
+        ProductVariant::create([
+            'product_id'     => $product->id,
+            'color_id'       => $colorB->id,
+            'size_id'        => $size->id,
+            'sku'            => 'DET-B-S',
+            'stock_quantity' => 5,
+            'is_active'      => true,
+        ]);
+
+        // Color A: non-main with lower sort_order vs is_main with higher sort_order
+        $imgA1 = $product->images()->create([
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/a-secondary.jpg',
+            'is_main'    => false,
+            'sort_order' => 0,
+        ]);
+        $imgA2 = $product->images()->create([
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/a-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 5,
+        ]);
+        // Color B: no is_main -> lowest sort_order then lowest id
+        $imgB1 = $product->images()->create([
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/b-second.jpg',
+            'is_main'    => false,
+            'sort_order' => 2,
+        ]);
+        $imgB2 = $product->images()->create([
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/b-first.jpg',
+            'is_main'    => false,
+            'sort_order' => 1,
+        ]);
+        $imgB3 = $product->images()->create([
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/b-tie-later.jpg',
+            'is_main'    => false,
+            'sort_order' => 1,
+        ]);
+
+        $product->assignCoverImage($imgA2->id);
+
+        // Detail endpoint: is_main=true first, then sort_order ASC, then id ASC
+        $detailRes = $this->getJson("/api/products/{$product->slug}");
+        $detailRes->assertStatus(200);
+        $this->assertSame($imgA2->id, $detailRes->json('data.main_image.id'));
+        $this->assertSame(
+            [$imgA2->id, $imgA1->id, $imgB2->id, $imgB3->id, $imgB1->id],
+            collect($detailRes->json('data.images'))->pluck('id')->all(),
+        );
+
+        // List endpoint: main_image uses cover_image_id, colors[] uses deterministic first per color
+        $listRes = $this->getJson('/api/products?search=Deterministic');
+        $listRes->assertStatus(200);
+        $item = collect($listRes->json('data'))->firstWhere('id', $product->id);
+        $this->assertSame('https://example.com/a-main.jpg', $item['main_image']['url']);
+
+        $colorMap = collect($item['colors'])->keyBy('name');
+        $this->assertSame('https://example.com/a-main.jpg', $colorMap[$colorA->name]['image_url']);
+        $this->assertSame('https://example.com/b-first.jpg', $colorMap[$colorB->name]['image_url']);
+    }
+
+    public function test_product_without_images_returns_null_cover_and_empty_images(): void
+    {
+        $category = Category::where('slug', 'dresses')->firstOrFail();
+        $color = Color::firstOrFail();
+        $size = Size::firstOrFail();
+
+        $product = Product::create([
+            'category_id'  => $category->id,
+            'name'         => 'Áo Không Ảnh Test',
+            'slug'         => 'ao-khong-anh-test',
+            'base_price'   => 500000,
+            'gender'       => 'women',
+            'status'       => 'active',
+            'published_at' => now()->subDay(),
+        ]);
+
+        ProductVariant::create([
+            'product_id'     => $product->id,
+            'color_id'       => $color->id,
+            'size_id'        => $size->id,
+            'sku'            => 'NOIMG-1',
+            'stock_quantity' => 3,
+            'is_active'      => true,
+        ]);
+
+        $detailRes = $this->getJson("/api/products/{$product->slug}");
+        $detailRes->assertStatus(200);
+        $this->assertNull($detailRes->json('data.main_image'));
+        $this->assertSame([], $detailRes->json('data.images'));
+
+        $listRes = $this->getJson('/api/products?search=Không+Ảnh');
+        $listRes->assertStatus(200);
+        $item = collect($listRes->json('data'))->firstWhere('id', $product->id);
+        $this->assertNull($item['main_image']);
+    }
 }

@@ -31,10 +31,7 @@ class AdminProductListResource extends JsonResource
                 ? $this->variants->count()
                 : 0);
 
-        $mainImage = $this->mainImage;
-        if (!$mainImage && $this->relationLoaded('images')) {
-            $mainImage = $this->images->first();
-        }
+        $mainImage = $this->resolveCoverImage();
 
         return [
             'id'               => $this->id,
