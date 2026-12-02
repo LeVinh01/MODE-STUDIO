@@ -34,6 +34,7 @@ import type {
   ProductCategory,
   ProductVariant,
 } from '@/types/product'
+import { getProductCoverImage, sortProductImages } from '@/utils/productImages'
 
 /**
  * Kiểm tra xem sản phẩm có được đăng trong vòng 30 ngày trở lại đây không
@@ -124,7 +125,28 @@ export const mapProductDetailItemToProduct = (item: ApiProductDetailItem): Produ
     images: [],
   }))
 
-  const mainImage = item.images.find((img) => img.is_main) || item.images[0]
+  const sortedImages = sortProductImages(
+    item.images.map((img) => ({
+      id: String(img.id),
+      url: img.url,
+      altText: img.alt_text ?? undefined,
+      isMain: img.is_main,
+      sortOrder: img.sort_order,
+      colorId: img.color_id,
+    })),
+  )
+
+  const coverImage = getProductCoverImage(
+    sortedImages,
+    item.main_image
+      ? {
+          id: item.main_image.id,
+          url: item.main_image.url,
+          altText: item.main_image.alt_text ?? undefined,
+          colorId: item.main_image.color_id ?? null,
+        }
+      : null,
+  )
 
   return {
     id: String(item.id),
@@ -150,21 +172,16 @@ export const mapProductDetailItemToProduct = (item: ApiProductDetailItem): Produ
     isFeatured: item.is_featured,
     inStock: item.in_stock,
     publishedAt: item.published_at,
-    featuredImage: mainImage?.url,
-    mainImage: mainImage
+    featuredImage: coverImage?.url,
+    mainImage: coverImage
       ? {
-          url: mainImage.url,
-          altText: mainImage.alt_text ?? undefined,
+          id: coverImage.id,
+          url: coverImage.url,
+          altText: coverImage.altText,
+          colorId: coverImage.colorId ?? null,
         }
       : null,
-    images: item.images.map((img) => ({
-      id: String(img.id),
-      url: img.url,
-      altText: img.alt_text ?? undefined,
-      isMain: img.is_main,
-      sortOrder: img.sort_order,
-      colorId: img.color_id,
-    })),
+    images: sortedImages,
     availableColors: Array.from(
       new Map(
         item.variants.map((v) => [

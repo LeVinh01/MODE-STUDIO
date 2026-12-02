@@ -1081,6 +1081,71 @@ class AdminProductManagementTest extends TestCase
         $this->assertDatabaseMissing('product_images', ['id' => $imgSeed->id]);
     }
 
+    public function test_first_uploaded_image_sets_cover_image_id_and_delete_repicks_next_deterministic_cover(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+        Sanctum::actingAs($admin);
+
+        $category = Category::where('slug', 'dresses')->firstOrFail();
+        $product = Product::create([
+            'category_id' => $category->id,
+            'name'        => 'Cover Auto Assign Test',
+            'slug'        => 'cover-auto-assign-test',
+            'base_price'  => 700000,
+            'gender'      => 'women',
+            'status'      => 'draft',
+        ]);
+
+        $this->assertNull($product->cover_image_id);
+
+        // First upload sets cover_image_id automatically
+        $firstUpload = $this->postJson("/api/admin/products/{$product->id}/images", [
+            'image'      => UploadedFile::fake()->image('cover1.jpg', 600, 800),
+            'sort_order' => 0,
+        ]);
+        $firstUpload->assertStatus(201);
+        $firstId = $firstUpload->json('data.id');
+
+        $product->refresh();
+        $this->assertSame($firstId, $product->cover_image_id);
+
+        // Second upload does not overwrite existing cover_image_id
+        $secondUpload = $this->postJson("/api/admin/products/{$product->id}/images", [
+            'image'      => UploadedFile::fake()->image('cover2.jpg', 600, 800),
+            'sort_order' => 1,
+        ]);
+        $secondUpload->assertStatus(201);
+        $secondId = $secondUpload->json('data.id');
+
+        $product->refresh();
+        $this->assertSame($firstId, $product->cover_image_id);
+
+        // Deleting the cover image re-picks the next deterministic image
+        $this->deleteJson("/api/admin/products/{$product->id}/images/{$firstId}")
+            ->assertStatus(200);
+
+        $product->refresh();
+        $this->assertSame($secondId, $product->cover_image_id);
+    }
+
+    public function test_cover_image_assignment_rejects_image_from_another_product(): void
+    {
+        $products = Product::take(2)->get();
+        $productA = $products[0];
+        $productB = $products[1];
+
+        $otherImage = ProductImage::create([
+            'product_id' => $productB->id,
+            'image_url'  => 'https://example.com/other-product.jpg',
+            'is_main'    => false,
+            'sort_order' => 0,
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $productA->assignCoverImage($otherImage->id);
+    }
+
     // ==========================================
     // 6. Stock Adjustments & Low Stock Tests
     // ==========================================

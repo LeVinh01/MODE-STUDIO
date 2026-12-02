@@ -4,11 +4,13 @@ import type { ProductImage } from '@/types/product'
 import { useMediaQuery } from '@/hooks'
 import { ImageLightbox } from '@/components/storefront/ImageLightbox'
 import { cn } from '@/utils/cn'
+import { getColorGalleryImages, type ProductCoverLike } from '@/utils/productImages'
 import styles from './ProductGallery.module.scss'
 
 export interface ProductGalleryProps {
   images: ProductImage[]
   selectedColorId?: number | null
+  coverImage?: ProductCoverLike | null
   productName: string
   onImageClick?: (index: number) => void
 }
@@ -16,6 +18,7 @@ export interface ProductGalleryProps {
 export const ProductGallery = ({
   images,
   selectedColorId,
+  coverImage,
   productName,
   onImageClick,
 }: ProductGalleryProps) => {
@@ -34,21 +37,11 @@ export const ProductGallery = ({
     setIsLightboxOpen(true)
   }
 
-  // 1. Lọc ảnh theo màu đang chọn hoặc toàn bộ ảnh nếu không phân màu
+  // 1. Lọc ảnh theo màu đang chọn (sắp xếp xác định isMain DESC -> sortOrder ASC -> id ASC),
+  // nếu màu không có ảnh riêng thì fallback về duy nhất ảnh bìa (coverImage) của sản phẩm
   const displayImages = useMemo(() => {
-    if (!images || images.length === 0) return []
-
-    if (selectedColorId !== undefined && selectedColorId !== null) {
-      const colorSpecific = images.filter(
-        (img) => img.colorId === selectedColorId,
-      )
-      if (colorSpecific.length > 0) {
-        return colorSpecific
-      }
-    }
-
-    return images
-  }, [images, selectedColorId])
+    return getColorGalleryImages(images, selectedColorId, coverImage)
+  }, [images, selectedColorId, coverImage])
 
   // Reset thanh cuộn mobile và activeIndex khi đổi màu sắc (state adjustment during render)
   const [prevColorId, setPrevColorId] = useState(selectedColorId)

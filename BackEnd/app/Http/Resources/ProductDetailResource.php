@@ -42,6 +42,18 @@ class ProductDetailResource extends JsonResource
                     'slug' => $this->brand->slug,
                 ] : null;
             }),
+            'main_image'       => $this->when(
+                $this->relationLoaded('coverImage') || $this->relationLoaded('mainImage') || $this->relationLoaded('images'),
+                function () {
+                    $cover = $this->resolveCoverImage();
+                    return $cover ? [
+                        'id'       => $cover->id,
+                        'url'      => $cover->image_url,
+                        'alt_text' => $cover->alt_text,
+                        'color_id' => $cover->color_id,
+                    ] : null;
+                }
+            ),
             'images'           => ProductImageResource::collection($this->whenLoaded('images')),
             'variants'         => ProductVariantResource::collection($this->whenLoaded('variants')),
         ];

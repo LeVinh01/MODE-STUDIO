@@ -51,7 +51,7 @@ class AdminProductImageController extends Controller
                 $scopeUpdate->update(['is_main' => false]);
             }
 
-            return ProductImage::create([
+            $created = ProductImage::create([
                 'product_id' => $productId,
                 'color_id'   => $colorId,
                 'image_url'  => $imageUrl,
@@ -59,6 +59,14 @@ class AdminProductImageController extends Controller
                 'is_main'    => $isMain,
                 'sort_order' => (int) $request->input('sort_order', 0),
             ]);
+
+            // Tự động gán cover_image_id cho sản phẩm nếu chưa có ảnh bìa
+            $lockedProduct = Product::where('id', $productId)->lockForUpdate()->first();
+            if ($lockedProduct && $lockedProduct->cover_image_id === null) {
+                $lockedProduct->update(['cover_image_id' => $created->id]);
+            }
+
+            return $created;
         });
 
         $image->load('color');
@@ -122,6 +130,9 @@ class AdminProductImageController extends Controller
         }
 
         DB::transaction(function () use ($image, $productId) {
+            $lockedProduct = Product::where('id', $productId)->lockForUpdate()->first();
+            $wasCover = $lockedProduct && ((int) $lockedProduct->cover_image_id === (int) $image->id);
+
             // Nếu ảnh bị xóa là is_main, promote ảnh kế tiếp trong cùng scope lên làm is_main
             if ($image->is_main) {
                 $scopeQuery = ProductImage::where('product_id', $productId)
@@ -146,6 +157,18 @@ class AdminProductImageController extends Controller
             }
 
             $image->delete();
+
+            // Nếu ảnh bị xóa là ảnh bìa của sản phẩm, chọn lại cover_image_id theo thứ tự xác định
+            if ($wasCover && $lockedProduct) {
+                $nextCoverId = ProductImage::where('product_id', $productId)
+                    ->orderByRaw('CASE WHEN color_id IS NULL THEN 0 ELSE 1 END ASC')
+                    ->orderByDesc('is_main')
+                    ->orderBy('sort_order', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->value('id');
+
+                $lockedProduct->update(['cover_image_id' => $nextCoverId]);
+            }
         });
 
         return response()->json([

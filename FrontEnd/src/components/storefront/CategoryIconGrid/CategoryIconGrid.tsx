@@ -18,7 +18,6 @@ interface DisplayCategoryItem {
 
 export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridProps) => {
   const [categories, setCategories] = useState<DisplayCategoryItem[]>([])
-  const [categoryImages, setCategoryImages] = useState<Record<string, string>>({})
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [prevGender, setPrevGender] = useState(gender)
@@ -26,7 +25,6 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
   if (prevGender !== gender) {
     setPrevGender(gender)
     setCategories([])
-    setCategoryImages({})
     setImageErrors({})
     setIsLoading(true)
   }
@@ -126,32 +124,6 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
           setCategories(validatedLeaves)
           setIsLoading(false)
         }
-
-        // 3. Với các danh mục chưa có ảnh đại diện do admin upload, lấy ảnh sản phẩm đầu tiên làm fallback
-        const missingImageCats = validatedLeaves.filter((c) => !c.imageUrl)
-        if (missingImageCats.length > 0) {
-          const imageResults = await Promise.allSettled(
-            missingImageCats.map(async (cat) => {
-              const res = await productService.getProducts(
-                { category: cat.slug, perPage: 1 },
-                signal
-              )
-              const firstImg =
-                res.items[0]?.mainImage?.url || res.items[0]?.featuredImage || null
-              return { slug: cat.slug, img: firstImg }
-            })
-          )
-
-          if (!signal.aborted) {
-            const imgMap: Record<string, string> = {}
-            imageResults.forEach((result) => {
-              if (result.status === 'fulfilled' && result.value.img) {
-                imgMap[result.value.slug] = result.value.img
-              }
-            })
-            setCategoryImages(imgMap)
-          }
-        }
       } catch {
         if (!signal.aborted) {
           setIsLoading(false)
@@ -196,9 +168,7 @@ export const CategoryIconGrid = ({ config, gender = 'women' }: CategoryIconGridP
                 </div>
               ))
             : categories.map((cat, index) => {
-                const directImage = cat.imageUrl
-                const fallbackProductImg = categoryImages[cat.slug]
-                const finalImageSrc = directImage || fallbackProductImg
+                const finalImageSrc = cat.imageUrl || null
                 const hasError = imageErrors[cat.slug]
                 const initial = cat.name.trim().charAt(0).toUpperCase()
 

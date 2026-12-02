@@ -51,7 +51,6 @@ export const VnPayCallbackPage = () => {
     if (!hasQueryParams || hasVerifiedRef.current) return
     hasVerifiedRef.current = true
 
-    const controller = new AbortController()
 
     // Trích xuất toàn bộ query params trả về từ VNPay
     const searchParams = new URLSearchParams(location.search)
@@ -61,7 +60,7 @@ export const VnPayCallbackPage = () => {
     })
 
     paymentService
-      .verifyVnPayReturn(params, controller.signal)
+      .verifyVnPayReturn(params)
       .then((data) => {
         setVerifyResult(data)
         if (data.order_code) {
@@ -116,10 +115,7 @@ export const VnPayCallbackPage = () => {
           setErrorMessage(getApiErrorMessage(err, 'Không thể kết nối đến máy chủ để xác thực giao dịch.'))
         }
       })
-
-    return () => {
-      controller.abort()
-    }
+   
   }, [location.search, hasQueryParams])
 
   // Xử lý thao tác "Thanh toán lại" khi giao dịch chưa thành công
