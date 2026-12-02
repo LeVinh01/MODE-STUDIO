@@ -85,8 +85,8 @@ export const ProductDetailPage = () => {
         setProduct(data)
         document.title = formatPageTitle(data.name)
 
-        // A. Xác định màu sắc mặc định
-        const mainImg = data.images?.find((img) => img.isMain) || data.images?.[0]
+        // A. Xác định màu sắc mặc định từ ảnh bìa (mainImage) hoặc ảnh đầu tiên sau sắp xếp xác định
+        const mainImg = data.mainImage ?? data.images?.[0]
         let initialColorId: number | null = null
 
         if (mainImg?.colorId !== undefined && mainImg.colorId !== null) {
@@ -535,6 +535,7 @@ export const ProductDetailPage = () => {
             <ProductGallery
               images={product.images || []}
               selectedColorId={selectedColorId}
+              coverImage={product.mainImage}
               productName={product.name}
             />
           </div>

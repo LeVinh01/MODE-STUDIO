@@ -64,7 +64,12 @@ export interface Product {
   inStock?: boolean
   publishedAt?: string | null
   featuredImage?: string
-  mainImage?: { url: string; altText?: string } | null
+  mainImage?: {
+    id?: string
+    url: string
+    altText?: string
+    colorId?: number | null
+  } | null
   images?: ProductImage[]
   availableColors?: ProductColor[]
   colors?: Array<{ name: string; hex?: string | null; imageUrl?: string | null }>

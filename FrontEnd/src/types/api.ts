@@ -124,6 +124,12 @@ export interface ApiProductDetailItem {
     name: string
     slug: string
   } | null
+  main_image?: {
+    id?: number
+    url: string
+    alt_text: string | null
+    color_id?: number | null
+  } | null
   images: ApiProductImageItem[]
   variants: ApiProductVariantItem[]
 }
