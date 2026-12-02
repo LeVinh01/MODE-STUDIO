@@ -823,4 +823,108 @@ class ProductApiTest extends TestCase
         $item = collect($listRes->json('data'))->firstWhere('id', $product->id);
         $this->assertNull($item['main_image']);
     }
+
+    public function test_migration_backfill_assigns_expected_cover_image_id_for_all_product_cases(): void
+    {
+        $category = Category::where('slug', 'dresses')->firstOrFail();
+        $colorA = Color::firstOrFail();
+        $colorB = Color::where('id', '!=', $colorA->id)->firstOrFail();
+
+        // 1. Product with only color-specific images (is_main=true on sort_order=5 beats is_main=false on sort_order=0)
+        $pOnlyColor = Product::create([
+            'category_id' => $category->id,
+            'name'        => 'Backfill Only Color',
+            'slug'        => 'backfill-only-color',
+            'base_price'  => 400000,
+            'gender'      => 'women',
+            'status'      => 'draft',
+        ]);
+        $pOnlyColor->images()->create([
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/only-color-nonmain.jpg',
+            'is_main'    => false,
+            'sort_order' => 0,
+        ]);
+        $expectedColorCover = $pOnlyColor->images()->create([
+            'color_id'   => $colorB->id,
+            'image_url'  => 'https://example.com/only-color-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 5,
+        ]);
+
+        // 2. Product with a color_id = NULL image (must be preferred over color-specific is_main)
+        $pNullColor = Product::create([
+            'category_id' => $category->id,
+            'name'        => 'Backfill Null Color',
+            'slug'        => 'backfill-null-color',
+            'base_price'  => 450000,
+            'gender'      => 'women',
+            'status'      => 'draft',
+        ]);
+        $pNullColor->images()->create([
+            'color_id'   => $colorA->id,
+            'image_url'  => 'https://example.com/null-test-color-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+        $expectedNullCover = $pNullColor->images()->create([
+            'color_id'   => null,
+            'image_url'  => 'https://example.com/null-test-general.jpg',
+            'is_main'    => false,
+            'sort_order' => 3,
+        ]);
+
+        // 3. Product without images
+        $pNoImages = Product::create([
+            'category_id' => $category->id,
+            'name'        => 'Backfill No Images',
+            'slug'        => 'backfill-no-images',
+            'base_price'  => 350000,
+            'gender'      => 'women',
+            'status'      => 'draft',
+        ]);
+
+        // Execute the migration's backfill logic on SQLite :memory:
+        $migration = require database_path('migrations/2026_12_02_000001_add_cover_image_id_to_products_table.php');
+        $migration->backfillCoverImages();
+
+        $this->assertSame($expectedColorCover->id, $pOnlyColor->fresh()->cover_image_id);
+        $this->assertSame($expectedNullCover->id, $pNullColor->fresh()->cover_image_id);
+        $this->assertNull($pNoImages->fresh()->cover_image_id);
+    }
+
+    public function test_is_main_takes_precedence_over_sort_order_for_product_cover(): void
+    {
+        $category = Category::where('slug', 'dresses')->firstOrFail();
+        $color = Color::firstOrFail();
+
+        $product = Product::create([
+            'category_id' => $category->id,
+            'name'        => 'Cover Precedence Test',
+            'slug'        => 'cover-precedence-test',
+            'base_price'  => 600000,
+            'gender'      => 'women',
+            'status'      => 'draft',
+        ]);
+
+        $product->images()->create([
+            'color_id'   => $color->id,
+            'image_url'  => 'https://example.com/low-sort-nonmain.jpg',
+            'is_main'    => false,
+            'sort_order' => 0,
+        ]);
+        $mainHigherSort = $product->images()->create([
+            'color_id'   => $color->id,
+            'image_url'  => 'https://example.com/high-sort-main.jpg',
+            'is_main'    => true,
+            'sort_order' => 99,
+        ]);
+
+        $product->load(['coverImage', 'mainImage', 'images']);
+        $resolved = $product->resolveCoverImage();
+
+        $this->assertNotNull($resolved);
+        $this->assertSame($mainHigherSort->id, $resolved->id);
+        $this->assertSame($mainHigherSort->id, $product->mainImage?->id);
+    }
 }

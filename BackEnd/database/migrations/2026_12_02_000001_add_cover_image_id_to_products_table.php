@@ -18,6 +18,11 @@ return new class extends Migration
                 ->nullOnDelete();
         });
 
+        $this->backfillCoverImages();
+    }
+
+    public function backfillCoverImages(): void
+    {
         // Deterministic backfill for existing products:
         // Prefer product-level image (color_id IS NULL), then is_main DESC, sort_order ASC, id ASC
         Product::withTrashed()
