@@ -7,6 +7,7 @@ import type {
   ProductQueryFilter,
 } from '@/types/api'
 import type { PaginatedProducts, Product, ProductSuggestion } from '@/types/product'
+import type { ShopContextGender } from '@/utils/shopContextStorage'
 import {
   mapApiPaginationMeta,
   mapProductDetailItemToProduct,
@@ -97,5 +98,81 @@ export const productService = {
     )
 
     return response.data.data || []
+  },
+
+  /**
+   * Gợi ý sản phẩm dựa trên các sản phẩm trong giỏ hàng
+   */
+  async getRecommendations(
+    productIds: number[],
+    limit = 8,
+    signal?: AbortSignal,
+  ): Promise<Product[]> {
+    if (productIds.length === 0) {
+      return []
+    }
+
+    const response = await apiClient.get<ApiSingleResponse<ApiProductListItem[]>>(
+      '/products/recommendations',
+      {
+        params: {
+          product_ids: productIds.join(','),
+          limit,
+        },
+        signal,
+      },
+    )
+
+    return (response.data.data || []).map(mapProductListItemToProduct)
+  },
+
+  /**
+   * Danh sách sản phẩm bán chạy trong 30 ngày gần nhất theo ngữ cảnh cửa hàng
+   */
+  async getBestSellers(
+    gender?: ShopContextGender | null,
+    limit = 8,
+    signal?: AbortSignal,
+  ): Promise<Product[]> {
+    const params: Record<string, string | number> = { limit }
+    if (gender === 'women' || gender === 'men') {
+      params.gender = gender
+    }
+
+    const response = await apiClient.get<ApiSingleResponse<ApiProductListItem[]>>(
+      '/products/best-sellers',
+      {
+        params,
+        signal,
+      },
+    )
+
+    return (response.data.data || []).map(mapProductListItemToProduct)
+  },
+
+  /**
+   * Lấy danh sách sản phẩm theo thứ tự ID (dùng cho Guest Recently Viewed)
+   */
+  async getProductsByIds(
+    ids: number[],
+    limit = 8,
+    signal?: AbortSignal,
+  ): Promise<Product[]> {
+    if (ids.length === 0) {
+      return []
+    }
+
+    const response = await apiClient.get<ApiSingleResponse<ApiProductListItem[]>>(
+      '/products/by-ids',
+      {
+        params: {
+          ids: ids.join(','),
+          limit,
+        },
+        signal,
+      },
+    )
+
+    return (response.data.data || []).map(mapProductListItemToProduct)
   },
 }

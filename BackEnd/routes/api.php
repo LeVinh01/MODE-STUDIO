@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\RecentlyViewedController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -144,9 +145,22 @@ Route::middleware(['auth:sanctum', 'active', 'role:admin'])->prefix('admin')->gr
     Route::patch('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus'])->whereNumber('id');
 });
 
+// Recently Viewed API (yêu cầu đăng nhập, tách biệt theo user_id)
+Route::middleware(['auth:sanctum', 'active'])->prefix('recently-viewed')->group(function () {
+    Route::get('/', [RecentlyViewedController::class, 'index']);
+    Route::post('/', [RecentlyViewedController::class, 'store']);
+    Route::post('/merge', [RecentlyViewedController::class, 'merge']);
+});
+
 // Public read-only API (không có prefix /v1)
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/products/suggestions', [ProductController::class, 'suggestions'])
     ->middleware('throttle:suggestions');
+Route::get('/products/best-sellers', [ProductController::class, 'bestSellers'])
+    ->middleware('throttle:60,1');
+Route::get('/products/recommendations', [ProductController::class, 'recommendations'])
+    ->middleware('throttle:60,1');
+Route::get('/products/by-ids', [ProductController::class, 'byIds'])
+    ->middleware('throttle:60,1');
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{slug}', [ProductController::class, 'show'])->where('slug', '[a-z0-9\-]+');

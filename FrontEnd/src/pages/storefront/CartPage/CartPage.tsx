@@ -23,6 +23,8 @@ import {
 } from '@/store/slices/cartSlice'
 import { STORE_POLICIES } from '@/config/store'
 import { BRAND_NAME } from '@/config/brand'
+import { ProductCarouselSection } from '@/components/storefront/ProductCarouselSection/ProductCarouselSection'
+import { useCartRecommendations } from '@/hooks/useCartRecommendations'
 import { formatCurrency } from '@/utils/formatters'
 import styles from './CartPage.module.scss'
 
@@ -39,6 +41,9 @@ export const CartPage = () => {
   const updatingItemId = useAppSelector(selectCartUpdatingItemId)
   const isMerging = useAppSelector(selectCartIsMerging)
   const noticeMessage = useAppSelector(selectCartNoticeMessage)
+
+  const { recommended, bestSellers, recentlyViewed } =
+    useCartRecommendations(items)
 
   // 1. Trạng thái hộp thoại xác nhận xóa toàn bộ giỏ
   const [isClearModalOpen, setIsClearModalOpen] = useState(false)
@@ -538,6 +543,35 @@ export const CartPage = () => {
             </aside>
           </div>
         )}
+
+        {/* 3 KHU VỰC GỢI Ý SẢN PHẨM TRÊN TRANG GIỎ HÀNG */}
+        <ProductCarouselSection
+          title="Gợi Ý Cho Giỏ Hàng Của Bạn"
+          products={recommended.products}
+          isLoading={recommended.isLoading}
+          error={recommended.error}
+          onRetry={recommended.retry}
+          testId="cart-recommended-section"
+        />
+
+        <ProductCarouselSection
+          title="Sản Phẩm Bán Chạy"
+          products={bestSellers.products}
+          isLoading={bestSellers.isLoading}
+          error={bestSellers.error}
+          onRetry={bestSellers.retry}
+          badgeText="BÁN CHẠY"
+          testId="cart-best-sellers-section"
+        />
+
+        <ProductCarouselSection
+          title="Sản Phẩm Đã Xem Gần Đây"
+          products={recentlyViewed.products}
+          isLoading={recentlyViewed.isLoading}
+          error={recentlyViewed.error}
+          onRetry={recentlyViewed.retry}
+          testId="cart-recently-viewed-section"
+        />
       </div>
 
       {/* MODAL XÁC NHẬN LÀM TRỐNG GIỎ HÀNG */}

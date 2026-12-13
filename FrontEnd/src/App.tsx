@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import axios from 'axios'
 import router from '@/routes'
@@ -7,9 +7,12 @@ import { resetAuth, setInitialized, setUser } from '@/store/slices/authSlice'
 import { authService } from '@/services/api/authService'
 import { useCartSync } from '@/hooks/useCartSync'
 import { useGuestCartMerge } from '@/hooks/useGuestCartMerge'
+import { useRecentlyViewedMerge } from '@/hooks/useRecentlyViewedMerge'
 
 export function App() {
   const dispatch = useAppDispatch()
+  const authSyncControllerRef = useRef<AbortController | null>(null)
+  const lastSyncedTokenRef = useRef<string | null>(null)
 
   // Tự động đồng bộ giỏ hàng với máy chủ và giữa các tab
   useCartSync()
@@ -17,24 +20,34 @@ export function App() {
   // Tự động gộp giỏ hàng khách vào tài khoản sau đăng nhập
   useGuestCartMerge()
 
+  // Tự động gộp lịch sử sản phẩm đã xem của khách vào tài khoản sau đăng nhập
+  useRecentlyViewedMerge()
+
   useEffect(() => {
     const controller = new AbortController()
+    authSyncControllerRef.current = controller
     const { signal } = controller
 
-    const initAuth = async () => {
-      const token = localStorage.getItem('mode_studio_token')
-      if (!token) {
-        dispatch(setInitialized(true))
-        return
-      }
-
+    const syncUserWithToken = async (
+      requestToken: string,
+      syncSignal: AbortSignal,
+      markInitialized: boolean,
+    ) => {
       try {
-        const user = await authService.getCurrentUser(signal)
+        const user = await authService.getCurrentUser(syncSignal)
+        if (
+          syncSignal.aborted ||
+          localStorage.getItem('mode_studio_token') !== requestToken
+        ) {
+          return
+        }
         dispatch(setUser(user))
-        dispatch(setInitialized(true))
+        if (markInitialized) {
+          dispatch(setInitialized(true))
+        }
       } catch (err: unknown) {
-        // Request bị hủy (kể cả do React StrictMode gọi hiệu ứng hai lần) phải bị bỏ qua hoàn toàn
-        if (signal.aborted || axios.isCancel(err)) {
+        // Request bị hủy (kể cả do React StrictMode hoặc đổi phiên) phải bị bỏ qua hoàn toàn
+        if (syncSignal.aborted || axios.isCancel(err)) {
           return
         }
 
@@ -42,24 +55,78 @@ export function App() {
         const status = (err as { response?: { status?: number } })?.response
           ?.status
         if (status === 401 || status === 403) {
-          localStorage.removeItem('mode_studio_token')
+          if (localStorage.getItem('mode_studio_token') === requestToken) {
+            localStorage.removeItem('mode_studio_token')
+          }
+          if (lastSyncedTokenRef.current === requestToken) {
+            lastSyncedTokenRef.current = null
+          }
           dispatch(resetAuth())
         }
-        dispatch(setInitialized(true))
+        if (markInitialized) {
+          dispatch(setInitialized(true))
+        }
       }
     }
 
-    initAuth()
+    const initAuth = async () => {
+      const token = localStorage.getItem('mode_studio_token')
+      if (!token) {
+        lastSyncedTokenRef.current = null
+        dispatch(setInitialized(true))
+        return
+      }
 
-    // Listener cho sự kiện reset phiên đăng ký duy nhất một nơi
+      lastSyncedTokenRef.current = token
+      await syncUserWithToken(token, signal, true)
+    }
+
+    void initAuth()
+
+    // Listener cho sự kiện reset phiên đăng nhập duy nhất một nơi
     const handleUnauthorized = () => {
+      lastSyncedTokenRef.current = null
       dispatch(resetAuth())
     }
+
+    // Đồng bộ đăng nhập / đăng xuất / đổi tài khoản từ tab khác
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== 'mode_studio_token') return
+
+      if (!e.newValue) {
+        if (authSyncControllerRef.current) {
+          authSyncControllerRef.current.abort()
+          authSyncControllerRef.current = null
+        }
+        lastSyncedTokenRef.current = null
+        dispatch(resetAuth())
+        return
+      }
+
+      if (e.newValue === lastSyncedTokenRef.current) {
+        return
+      }
+
+      if (authSyncControllerRef.current) {
+        authSyncControllerRef.current.abort()
+      }
+      const nextController = new AbortController()
+      authSyncControllerRef.current = nextController
+      lastSyncedTokenRef.current = e.newValue
+      void syncUserWithToken(e.newValue, nextController.signal, false)
+    }
+
     window.addEventListener('auth:unauthorized', handleUnauthorized)
+    window.addEventListener('storage', handleStorage)
 
     return () => {
       controller.abort()
+      if (authSyncControllerRef.current) {
+        authSyncControllerRef.current.abort()
+        authSyncControllerRef.current = null
+      }
       window.removeEventListener('auth:unauthorized', handleUnauthorized)
+      window.removeEventListener('storage', handleStorage)
     }
   }, [dispatch])
 

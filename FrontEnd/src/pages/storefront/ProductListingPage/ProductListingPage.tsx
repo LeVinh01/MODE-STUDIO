@@ -22,6 +22,7 @@ import {
 import type { Product, ProductCategory } from '@/types/product'
 import type { PaginationMeta } from '@/types/common'
 import { formatCurrency } from '@/utils/formatters'
+import { setShopContext } from '@/utils/shopContextStorage'
 import styles from './ProductListingPage.module.scss'
 
 // Helper tìm thông tin danh mục đang active để hiển thị tiêu đề và breadcrumbs
@@ -90,6 +91,15 @@ export const ProductListingPage = () => {
   const [localSearch, setLocalSearch] = useState<string>(parsedFilters.search)
   const isTypingRef = useRef<boolean>(false)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Cập nhật ngữ cảnh cửa hàng theo query ?gender= (nếu không có -> chung/null)
+  useEffect(() => {
+    if (parsedFilters.gender === 'women' || parsedFilters.gender === 'men') {
+      setShopContext(parsedFilters.gender)
+    } else {
+      setShopContext(null)
+    }
+  }, [parsedFilters.gender])
 
   // Đồng bộ local input khi search param từ URL thay đổi (Back/Forward, clear chip, SearchModal, v.v.)
   // Chỉ cập nhật nếu người dùng KHÔNG đang gõ dở
