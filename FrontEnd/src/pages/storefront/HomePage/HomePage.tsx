@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   HeroVideoBanner,
@@ -10,6 +10,7 @@ import {
   GENDER_HOME_CONFIG,
   type HomeGender,
 } from '@/config/homeSections'
+import { setShopContext } from '@/utils/shopContextStorage'
 import styles from './HomePage.module.scss'
 
 export const HomePage: React.FC = () => {
@@ -22,6 +23,10 @@ export const HomePage: React.FC = () => {
     }
     return 'women'
   }, [location.pathname])
+
+  useEffect(() => {
+    setShopContext(gender)
+  }, [gender])
 
   const genderConfig = GENDER_HOME_CONFIG[gender]
 

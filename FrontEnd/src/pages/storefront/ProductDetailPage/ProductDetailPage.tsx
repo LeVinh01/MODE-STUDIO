@@ -8,6 +8,8 @@ import { Modal } from '@/components/feedback/Modal'
 import { ProductGallery } from '@/components/storefront/ProductGallery'
 import { ProductCompactGrid } from '@/components/storefront'
 import { productService } from '@/services/api/productService'
+import { recentlyViewedService } from '@/services/api/recentlyViewedService'
+import { recordRecentlyViewedLocked } from '@/utils/recentlyViewedStorage'
 import type { Product } from '@/types/product'
 import { formatCurrency } from '@/utils/formatters'
 import { useAppDispatch } from '@/store/hooks'
@@ -84,6 +86,21 @@ export const ProductDetailPage = () => {
         const data = await productService.getProductBySlug(slug, signal)
         setProduct(data)
         document.title = formatPageTitle(data.name)
+
+        // Ghi nhận lịch sử sản phẩm đã xem gần đây (Guest -> localStorage, User -> DB)
+        const numericProductId = Number(data.id)
+        if (Number.isInteger(numericProductId) && numericProductId > 0) {
+          const token = localStorage.getItem('mode_studio_token')
+          if (token) {
+            void recentlyViewedService.recordView(numericProductId).catch(() => {
+              // Không làm gián đoạn trải nghiệm xem sản phẩm nếu ghi lịch sử thất bại
+            })
+          } else {
+            void recordRecentlyViewedLocked(numericProductId).catch(() => {
+              // Không làm gián đoạn trải nghiệm xem sản phẩm nếu ghi lịch sử thất bại
+            })
+          }
+        }
 
         // A. Xác định màu sắc mặc định từ ảnh bìa (mainImage) hoặc ảnh đầu tiên sau sắp xếp xác định
         const mainImg = data.mainImage ?? data.images?.[0]
