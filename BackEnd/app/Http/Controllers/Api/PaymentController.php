@@ -219,6 +219,42 @@ class PaymentController extends Controller
 
                 // Xử lý giao dịch bất thường (đơn đã cancelled hoặc đã paid trước đó)
                 if ($order->status === OrderStatus::Cancelled) {
+                    if ($order->payment_status === PaymentStatus::Refunded) {
+                        OrderStatusHistory::create([
+                            'order_id'    => $order->id,
+                            'from_status' => OrderStatus::Cancelled->value,
+                            'to_status'   => OrderStatus::Cancelled->value,
+                            'changed_by'  => null,
+                            'reason'      => "Giao dịch {$vnpTransactionNo} thành công đến muộn trên đơn đã hủy và đã hoàn tiền",
+                            'created_at'  => now(),
+                        ]);
+
+                        return [response()->json([
+                            'status'                  => 'success_abnormal',
+                            'order_code'              => $order->order_code,
+                            'provider_transaction_no' => $vnpTransactionNo,
+                            'message'                 => 'Giao dịch đến muộn trên đơn hàng đã hủy và đã hoàn tiền trước đó.',
+                        ], 200), null];
+                    }
+
+                    if ($order->payment_status === PaymentStatus::RefundPending) {
+                        OrderStatusHistory::create([
+                            'order_id'    => $order->id,
+                            'from_status' => OrderStatus::Cancelled->value,
+                            'to_status'   => OrderStatus::Cancelled->value,
+                            'changed_by'  => null,
+                            'reason'      => "Giao dịch {$vnpTransactionNo} thành công đến muộn trên đơn đã hủy đang chờ hoàn tiền",
+                            'created_at'  => now(),
+                        ]);
+
+                        return [response()->json([
+                            'status'                  => 'success_abnormal',
+                            'order_code'              => $order->order_code,
+                            'provider_transaction_no' => $vnpTransactionNo,
+                            'message'                 => 'Giao dịch thành công nhưng đơn hàng đã bị hủy và đang chờ hoàn tiền thủ công.',
+                        ], 200), null];
+                    }
+
                     $order->update([
                         'payment_status'      => PaymentStatus::RefundPending,
                         'refund_requested_at' => now(),
@@ -293,8 +329,8 @@ class PaymentController extends Controller
                 'raw_response'            => $params,
             ]);
 
-            // Cập nhật orders.payment_status = failed và ghi nhận lịch sử nếu đơn chưa thanh toán thành công
-            if ($order->payment_status !== PaymentStatus::Paid) {
+            // Chỉ cập nhật orders.payment_status = failed nếu đơn đang unpaid hoặc failed (không ghi đè paid/refund_pending/refunded)
+            if (in_array($order->payment_status, [PaymentStatus::Unpaid, PaymentStatus::Failed], true)) {
                 $order->update([
                     'payment_status' => PaymentStatus::Failed,
                 ]);
@@ -312,11 +348,12 @@ class PaymentController extends Controller
                     'created_at'  => now(),
                 ]);
             } else {
-                Log::warning('Late VNPay failure callback ignored for already paid order', [
-                    'order_code'    => $order->order_code,
-                    'vnp_TxnRef'    => $vnpTxnRef,
-                    'ResponseCode'  => $vnpResponseCode,
-                    'TransactionNo' => $vnpTransactionNo,
+                Log::warning('Late VNPay failure callback ignored for non-unpaid order', [
+                    'order_code'     => $order->order_code,
+                    'payment_status' => $order->payment_status->value,
+                    'vnp_TxnRef'     => $vnpTxnRef,
+                    'ResponseCode'   => $vnpResponseCode,
+                    'TransactionNo'  => $vnpTransactionNo,
                 ]);
             }
 

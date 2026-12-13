@@ -265,7 +265,12 @@ export const AdminOrderDetailPage = () => {
   const handleConfirmRefund = async () => {
     if (!orderCode || isSubmittingRefund) return
 
-    if (refundNote.trim().length > 255) {
+    const trimmedNote = refundNote.trim()
+    if (trimmedNote.length < 5) {
+      setRefundError('Vui lòng nhập ghi chú hoặc mã tham chiếu hoàn tiền thủ công (ít nhất 5 ký tự).')
+      return
+    }
+    if (trimmedNote.length > 255) {
       setRefundError('Ghi chú hoàn tiền không được vượt quá 255 ký tự.')
       return
     }
@@ -274,12 +279,13 @@ export const AdminOrderDetailPage = () => {
     setRefundError(null)
 
     try {
-      const payload = refundNote.trim() ? { refund_note: refundNote.trim() } : {}
-      const res = await adminOrderService.confirmRefund(orderCode, payload)
+      const res = await adminOrderService.confirmRefund(orderCode, {
+        refund_note: trimmedNote,
+      })
       setIsSubmittingRefund(false)
       setRefundModalOpen(false)
       setOrder(res.order)
-      setSuccessMessage('Xác nhận hoàn tiền thành công cho đơn hàng.')
+      setSuccessMessage('Đã ghi nhận hoàn tiền thủ công cho đơn hàng.')
     } catch (err: unknown) {
       setIsSubmittingRefund(false)
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -1008,7 +1014,7 @@ export const AdminOrderDetailPage = () => {
       >
         <div className={styles.modalBody}>
           <p className={styles.modalPrompt}>
-            Xác nhận quý khách đã hoàn tiền thành công cho đơn hàng{' '}
+            Ghi nhận đã hoàn tiền thủ công bên ngoài hệ thống OMBRE cho đơn hàng{' '}
             <strong>{order.orderCode}</strong>? Sau khi xác nhận, trạng thái thanh toán sẽ đổi sang{' '}
             <strong>Đã hoàn tiền</strong>.
           </p>
@@ -1020,8 +1026,9 @@ export const AdminOrderDetailPage = () => {
               lineHeight: 1.5,
             }}
           >
-            Lưu ý: Hệ thống không tự động gọi API hoàn tiền. Quản trị viên cần thực hiện chuyển khoản
-            hoặc hoàn tiền thủ công trên cổng thanh toán trước khi xác nhận.
+            Lưu ý quan trọng: Thao tác này chỉ ghi nhận vào hệ thống OMBRE rằng giao dịch hoàn tiền đã
+            được thực hiện thủ công bên ngoài (chuyển khoản ngân hàng hoặc VNPay Merchant Portal).
+            Hệ thống OMBRE không tự động gửi yêu cầu hoàn tiền hay chuyển tiền qua VNPay.
           </p>
 
           {refundError && (
@@ -1037,14 +1044,14 @@ export const AdminOrderDetailPage = () => {
 
           <Textarea
             id="admin-refund-note-input"
-            label="Ghi chú hoàn tiền (tùy chọn)"
-            placeholder="Nhập thông tin giao dịch hoàn tiền (ví dụ: Đã CK qua VCB lúc 14:00, mã GD...)..."
+            label="Ghi chú / Mã tham chiếu hoàn tiền thủ công *"
+            placeholder="Nhập mã giao dịch hoặc thông tin chuyển khoản hoàn tiền (ví dụ: Đã CK qua VCB lúc 14:00, mã GD...)..."
             value={refundNote}
             onChange={(e) => {
               setRefundNote(e.target.value)
               if (refundError) setRefundError(null)
             }}
-            helperText="Tối đa 255 ký tự"
+            helperText="Bắt buộc, từ 5 đến 255 ký tự"
             disabled={isSubmittingRefund}
             maxLength={255}
             rows={3}

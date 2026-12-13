@@ -961,4 +961,239 @@ class VnPayPaymentTest extends TestCase
             ->assertJsonMissingPath('order.payment_details.raw_response')
             ->assertJsonMissingPath('order.payment_details.vnp_SecureHash');
     }
+
+    public function test_late_failed_callback_cannot_overwrite_refund_pending(): void
+    {
+        $user = $this->createCustomer();
+        $refundRequestedAt = now()->subMinutes(10);
+        $order = $this->createOrder($user, [
+            'total_amount'        => 530000,
+            'status'              => OrderStatus::Cancelled,
+            'payment_status'      => PaymentStatus::RefundPending,
+            'refund_requested_at' => $refundRequestedAt,
+        ]);
+
+        $txnRef = 'VNP' . $order->id . 'LATE_FAIL_PENDING';
+        $payment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'vnpay',
+            'txn_ref'  => $txnRef,
+            'amount'   => 530000,
+            'status'   => 'pending',
+        ]);
+
+        $payload = $this->buildSignedVnPayPayload([
+            'vnp_TxnRef'           => $txnRef,
+            'vnp_Amount'           => '53000000',
+            'vnp_ResponseCode'     => '24',
+            'vnp_TransactionStatus' => '02',
+            'vnp_TransactionNo'    => 'TXN_LATE_FAIL_1',
+        ]);
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $response->assertStatus(200)->assertJsonPath('status', 'failed');
+
+        $payment->refresh();
+        $this->assertSame('failed', $payment->status);
+
+        $order->refresh();
+        $this->assertEquals(OrderStatus::Cancelled, $order->status);
+        $this->assertEquals(PaymentStatus::RefundPending, $order->payment_status);
+    }
+
+    public function test_late_failed_callback_cannot_overwrite_refunded(): void
+    {
+        $user = $this->createCustomer();
+        $order = $this->createOrder($user, [
+            'total_amount'   => 530000,
+            'status'         => OrderStatus::Cancelled,
+            'payment_status' => PaymentStatus::Refunded,
+            'refunded_at'    => now()->subMinutes(5),
+            'refund_note'    => 'Đã CK qua VCB #999',
+        ]);
+
+        $txnRef = 'VNP' . $order->id . 'LATE_FAIL_REFUNDED';
+        $payment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'vnpay',
+            'txn_ref'  => $txnRef,
+            'amount'   => 530000,
+            'status'   => 'pending',
+        ]);
+
+        $payload = $this->buildSignedVnPayPayload([
+            'vnp_TxnRef'           => $txnRef,
+            'vnp_Amount'           => '53000000',
+            'vnp_ResponseCode'     => '24',
+            'vnp_TransactionStatus' => '02',
+            'vnp_TransactionNo'    => 'TXN_LATE_FAIL_2',
+        ]);
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $response->assertStatus(200)->assertJsonPath('status', 'failed');
+
+        $payment->refresh();
+        $this->assertSame('failed', $payment->status);
+
+        $order->refresh();
+        $this->assertEquals(OrderStatus::Cancelled, $order->status);
+        $this->assertEquals(PaymentStatus::Refunded, $order->payment_status);
+    }
+
+    public function test_late_successful_callback_cannot_downgrade_refunded_order(): void
+    {
+        $user = $this->createCustomer();
+        $refundedAt = now()->subMinutes(15);
+        $order = $this->createOrder($user, [
+            'total_amount'   => 530000,
+            'status'         => OrderStatus::Cancelled,
+            'payment_status' => PaymentStatus::Refunded,
+            'refunded_at'    => $refundedAt,
+            'refund_note'    => 'Đã CK qua VCB #888',
+        ]);
+
+        // Giao dịch thứ nhất đã thành công và đã được hoàn tiền
+        Payment::create([
+            'order_id'                => $order->id,
+            'provider'                => 'vnpay',
+            'txn_ref'                 => 'VNP' . $order->id . 'FIRST_REFUNDED',
+            'amount'                  => 530000,
+            'status'                  => 'success',
+            'provider_transaction_no' => 'TXN_FIRST_REFUNDED',
+            'paid_at'                 => now()->subMinutes(30),
+        ]);
+
+        // Một txn_ref khác thành công đến muộn
+        $txnRef = 'VNP' . $order->id . 'LATE_SUCCESS_REFUNDED';
+        $secondPayment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'vnpay',
+            'txn_ref'  => $txnRef,
+            'amount'   => 530000,
+            'status'   => 'pending',
+        ]);
+
+        $payload = $this->buildSignedVnPayPayload([
+            'vnp_TxnRef'        => $txnRef,
+            'vnp_Amount'        => '53000000',
+            'vnp_ResponseCode'  => '00',
+            'vnp_TransactionNo' => 'TXN_LATE_OK_REFUNDED',
+        ]);
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $response->assertStatus(200)->assertJsonPath('status', 'success_abnormal');
+
+        $secondPayment->refresh();
+        $this->assertSame('success', $secondPayment->status);
+        $this->assertSame('TXN_LATE_OK_REFUNDED', $secondPayment->provider_transaction_no);
+
+        $order->refresh();
+        $this->assertEquals(OrderStatus::Cancelled, $order->status);
+        $this->assertEquals(PaymentStatus::Refunded, $order->payment_status);
+        $this->assertSame($refundedAt->toDateTimeString(), $order->refunded_at?->toDateTimeString());
+        $this->assertSame('Đã CK qua VCB #888', $order->refund_note);
+
+        $this->assertDatabaseHas('order_status_histories', [
+            'order_id'    => $order->id,
+            'from_status' => OrderStatus::Cancelled->value,
+            'to_status'   => OrderStatus::Cancelled->value,
+            'reason'      => 'Giao dịch TXN_LATE_OK_REFUNDED thành công đến muộn trên đơn đã hủy và đã hoàn tiền',
+        ]);
+    }
+
+    public function test_late_successful_callback_on_refund_pending_order_keeps_state_unchanged(): void
+    {
+        $user = $this->createCustomer();
+        $requestedAt = now()->subMinutes(20);
+        $order = $this->createOrder($user, [
+            'total_amount'        => 530000,
+            'status'              => OrderStatus::Cancelled,
+            'payment_status'      => PaymentStatus::RefundPending,
+            'refund_requested_at' => $requestedAt,
+        ]);
+
+        // Giao dịch thứ nhất đã thành công trước đó
+        Payment::create([
+            'order_id'                => $order->id,
+            'provider'                => 'vnpay',
+            'txn_ref'                 => 'VNP' . $order->id . 'FIRST_PENDING',
+            'amount'                  => 530000,
+            'status'                  => 'success',
+            'provider_transaction_no' => 'TXN_FIRST_PENDING',
+            'paid_at'                 => now()->subMinutes(25),
+        ]);
+
+        // Một txn_ref khác thành công đến muộn
+        $txnRef = 'VNP' . $order->id . 'LATE_SUCCESS_PENDING';
+        $secondPayment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'vnpay',
+            'txn_ref'  => $txnRef,
+            'amount'   => 530000,
+            'status'   => 'pending',
+        ]);
+
+        $payload = $this->buildSignedVnPayPayload([
+            'vnp_TxnRef'        => $txnRef,
+            'vnp_Amount'        => '53000000',
+            'vnp_ResponseCode'  => '00',
+            'vnp_TransactionNo' => 'TXN_LATE_OK_PENDING',
+        ]);
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $response->assertStatus(200)->assertJsonPath('status', 'success_abnormal');
+
+        $secondPayment->refresh();
+        $this->assertSame('success', $secondPayment->status);
+        $this->assertSame('TXN_LATE_OK_PENDING', $secondPayment->provider_transaction_no);
+
+        $order->refresh();
+        $this->assertEquals(OrderStatus::Cancelled, $order->status);
+        $this->assertEquals(PaymentStatus::RefundPending, $order->payment_status);
+        $this->assertSame($requestedAt->toDateTimeString(), $order->refund_requested_at?->toDateTimeString());
+        $this->assertNull($order->refunded_at);
+
+        $this->assertDatabaseHas('order_status_histories', [
+            'order_id'    => $order->id,
+            'from_status' => OrderStatus::Cancelled->value,
+            'to_status'   => OrderStatus::Cancelled->value,
+            'reason'      => 'Giao dịch TXN_LATE_OK_PENDING thành công đến muộn trên đơn đã hủy đang chờ hoàn tiền',
+        ]);
+    }
+
+    public function test_duplicate_successful_callback_on_cancelled_order_is_idempotent(): void
+    {
+        $user = $this->createCustomer();
+        $order = $this->createOrder($user, [
+            'total_amount' => 530000,
+            'status'       => OrderStatus::Cancelled,
+        ]);
+
+        $txnRef = 'VNP' . $order->id . 'DUP_CANCELLED';
+        Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'vnpay',
+            'txn_ref'  => $txnRef,
+            'amount'   => 530000,
+            'status'   => 'pending',
+        ]);
+
+        $payload = $this->buildSignedVnPayPayload([
+            'vnp_TxnRef'        => $txnRef,
+            'vnp_Amount'        => '53000000',
+            'vnp_ResponseCode'  => '00',
+            'vnp_TransactionNo' => 'TXN_DUP_CANCELLED',
+        ]);
+
+        $first = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $first->assertStatus(200)->assertJsonPath('status', 'success_abnormal');
+
+        $second = $this->postJson('/api/payment/vnpay/verify', $payload);
+        $second->assertStatus(200)->assertJsonPath('status', 'success');
+
+        $order->refresh();
+        $this->assertEquals(OrderStatus::Cancelled, $order->status);
+        $this->assertEquals(PaymentStatus::RefundPending, $order->payment_status);
+        $this->assertSame(1, $order->statusHistories()->count());
+    }
 }
