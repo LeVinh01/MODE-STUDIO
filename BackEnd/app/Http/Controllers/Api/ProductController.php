@@ -17,6 +17,8 @@ use App\Models\Product;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use App\Services\ProductRecommendationService;
+use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
@@ -223,6 +225,54 @@ class ProductController extends Controller
         $products = $query->take(6)->get();
 
         return ProductSuggestionResource::collection($products);
+    }
+
+    /**
+     * Sản phẩm bán chạy (công khai). Lọc theo giới tính nếu có.
+     * GET /api/products/best-sellers?gender=...&limit=8
+     */
+    public function bestSellers(Request $request, ProductRecommendationService $service): AnonymousResourceCollection
+    {
+        $validated = $request->validate([
+            'gender' => ['nullable', 'string', 'max:20'],
+            'limit'  => ['nullable', 'integer', 'min:1', 'max:12'],
+        ]);
+
+        $products = $service->bestSellers(
+            $validated['gender'] ?? null,
+            (int) ($validated['limit'] ?? 8),
+        );
+
+        return ProductListResource::collection($products);
+    }
+
+    /**
+     * Gợi ý dựa trên giỏ hàng (công khai, dùng được cho giỏ khách vãng lai).
+     * GET /api/products/recommendations?product_ids=1,2,3&limit=8
+     */
+    public function recommendations(Request $request, ProductRecommendationService $service): AnonymousResourceCollection
+    {
+        $validated = $request->validate([
+            'product_ids' => ['nullable', 'string', 'max:200'],
+            'limit'       => ['nullable', 'integer', 'min:1', 'max:12'],
+        ]);
+
+        $ids = collect(explode(',', (string) ($validated['product_ids'] ?? '')))
+            ->map(fn ($v) => (int) trim($v))
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->take(20)
+            ->values()
+            ->all();
+
+        $limit = (int) ($validated['limit'] ?? 8);
+
+        // Giỏ trống thì trả về sản phẩm bán chạy chung
+        $products = empty($ids)
+            ? $service->bestSellers(null, $limit)
+            : $service->forCart($ids, $limit);
+
+        return ProductListResource::collection($products);
     }
 
     /**

@@ -148,5 +148,9 @@ Route::middleware(['auth:sanctum', 'active', 'role:admin'])->prefix('admin')->gr
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/products/suggestions', [ProductController::class, 'suggestions'])
     ->middleware('throttle:suggestions');
+Route::get('/products/best-sellers', [ProductController::class, 'bestSellers'])
+    ->middleware('throttle:60,1');
+Route::get('/products/recommendations', [ProductController::class, 'recommendations'])
+    ->middleware('throttle:60,1');
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{slug}', [ProductController::class, 'show'])->where('slug', '[a-z0-9\-]+');
