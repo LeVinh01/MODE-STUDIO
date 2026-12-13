@@ -295,14 +295,24 @@ class AdminOrderController extends Controller
             ], 403);
         }
 
-        $request->validate([
-            'refund_note' => ['nullable', 'string', 'max:255'],
+        $validated = $request->validate([
+            'refund_note' => ['required', 'string', 'min:5', 'max:255'],
         ], [
-            'refund_note.string' => 'Ghi chú hoàn tiền không hợp lệ.',
-            'refund_note.max'    => 'Ghi chú hoàn tiền không được vượt quá 255 ký tự.',
+            'refund_note.required' => 'Vui lòng nhập ghi chú hoặc mã tham chiếu giao dịch hoàn tiền thủ công.',
+            'refund_note.string'   => 'Ghi chú hoàn tiền không hợp lệ.',
+            'refund_note.min'      => 'Ghi chú hoàn tiền phải có ít nhất 5 ký tự (ví dụ: ngân hàng, mã giao dịch).',
+            'refund_note.max'      => 'Ghi chú hoàn tiền không được vượt quá 255 ký tự.',
         ]);
 
-        $refundNote = $request->filled('refund_note') ? trim((string) $request->input('refund_note')) : null;
+        $refundNote = trim((string) $validated['refund_note']);
+        if (mb_strlen($refundNote) < 5) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Ghi chú hoàn tiền phải có ít nhất 5 ký tự (ví dụ: ngân hàng, mã giao dịch).',
+                'errors'  => [
+                    'refund_note' => ['Ghi chú hoàn tiền phải có ít nhất 5 ký tự (ví dụ: ngân hàng, mã giao dịch).'],
+                ],
+            ], 422));
+        }
 
         $order = DB::transaction(function () use ($order_code, $refundNote, $user) {
             $order = Order::where('order_code', $order_code)

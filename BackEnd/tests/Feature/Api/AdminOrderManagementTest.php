@@ -980,9 +980,64 @@ class AdminOrderManagementTest extends TestCase
 
         Sanctum::actingAs($admin);
 
-        $response = $this->postJson("/api/admin/orders/{$order->order_code}/refund", []);
+        $response = $this->postJson("/api/admin/orders/{$order->order_code}/refund", [
+            'refund_note' => 'Đã chuyển khoản hoàn 530k qua VCB',
+        ]);
 
         $response->assertStatus(422)
             ->assertJsonPath('message', 'Chỉ có thể xác nhận hoàn tiền cho đơn hàng đang ở trạng thái chờ hoàn tiền (refund_pending).');
+    }
+
+    public function test_confirm_refund_rejects_missing_or_short_refund_note_with_422(): void
+    {
+        $admin = $this->createAdmin();
+        $customer = $this->createCustomer();
+        $order = $this->createOrder($customer, [
+            'status'              => OrderStatus::Cancelled,
+            'payment_method'      => PaymentMethod::Vnpay,
+            'payment_status'      => PaymentStatus::RefundPending,
+            'refund_requested_at' => now()->subHour(),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        // Thiếu refund_note
+        $this->postJson("/api/admin/orders/{$order->order_code}/refund", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['refund_note']);
+
+        // Chỉ chứa khoảng trắng
+        $this->postJson("/api/admin/orders/{$order->order_code}/refund", [
+            'refund_note' => '     ',
+        ])->assertStatus(422);
+
+        // Quá ngắn (< 5 ký tự)
+        $this->postJson("/api/admin/orders/{$order->order_code}/refund", [
+            'refund_note' => 'ok',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['refund_note']);
+
+        $order->refresh();
+        $this->assertSame(PaymentStatus::RefundPending, $order->payment_status);
+    }
+
+    public function test_customer_cannot_confirm_refund_returns_403(): void
+    {
+        $customer = $this->createCustomer();
+        $order = $this->createOrder($customer, [
+            'status'              => OrderStatus::Cancelled,
+            'payment_method'      => PaymentMethod::Vnpay,
+            'payment_status'      => PaymentStatus::RefundPending,
+            'refund_requested_at' => now()->subHour(),
+        ]);
+
+        Sanctum::actingAs($customer);
+
+        $this->postJson("/api/admin/orders/{$order->order_code}/refund", [
+            'refund_note' => 'Customer attempting refund',
+        ])->assertStatus(403);
+
+        $order->refresh();
+        $this->assertSame(PaymentStatus::RefundPending, $order->payment_status);
     }
 }
