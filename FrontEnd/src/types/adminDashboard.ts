@@ -175,7 +175,7 @@ export interface ItemPerformanceSummary {
   units_sold: number
   revenue: number
   share_of_total_revenue: number
-  total_delivered_revenue: number
+  total_merchandise_revenue: number
 }
 
 export interface ItemPerformanceDelta {
