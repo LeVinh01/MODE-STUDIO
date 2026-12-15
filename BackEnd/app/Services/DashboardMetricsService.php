@@ -124,8 +124,8 @@ class DashboardMetricsService
         // 1. Doanh thu và số đơn ĐÃ GIAO (Delivered)
         $deliveredStats = Order::query()
             ->where('status', OrderStatus::Delivered->value)
-            ->whereRaw('COALESCE(paid_at, updated_at) >= ?', [$startUtc])
-            ->whereRaw('COALESCE(paid_at, updated_at) <= ?', [$endUtc])
+            ->whereRaw('paid_at >= ?', [$startUtc])
+            ->whereRaw('paid_at <= ?', [$endUtc])
             ->selectRaw('COALESCE(SUM(total_amount), 0) as total_revenue, COUNT(id) as delivered_count')
             ->first();
 
@@ -199,13 +199,13 @@ class DashboardMetricsService
 
         $isSqlite = DB::connection()->getDriverName() === 'sqlite';
         $dateFormatExpr = $isSqlite
-            ? "strftime('%Y-%m-%d', datetime(COALESCE(paid_at, updated_at), '+7 hours'))"
-            : "DATE_FORMAT(DATE_ADD(COALESCE(paid_at, updated_at), INTERVAL 7 HOUR), '%Y-%m-%d')";
+            ? "strftime('%Y-%m-%d', datetime(paid_at, '+7 hours'))"
+            : "DATE_FORMAT(DATE_ADD(paid_at, INTERVAL 7 HOUR), '%Y-%m-%d')";
 
         $rows = Order::query()
             ->where('status', OrderStatus::Delivered->value)
-            ->whereRaw('COALESCE(paid_at, updated_at) >= ?', [$startUtc])
-            ->whereRaw('COALESCE(paid_at, updated_at) <= ?', [$endUtc])
+            ->whereRaw('paid_at >= ?', [$startUtc])
+            ->whereRaw('paid_at <= ?', [$endUtc])
             ->selectRaw("{$dateFormatExpr} as day_date, COALESCE(SUM(total_amount), 0) as total_revenue, COUNT(id) as orders_count")
             ->groupBy('day_date')
             ->pluck('total_revenue', 'day_date')
@@ -281,8 +281,8 @@ class DashboardMetricsService
         $items = OrderItem::query()
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->where('orders.status', OrderStatus::Delivered->value)
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) >= ?', [$startUtc])
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) <= ?', [$endUtc])
+            ->whereRaw('orders.paid_at >= ?', [$startUtc])
+            ->whereRaw('orders.paid_at <= ?', [$endUtc])
             ->select([
                 'order_items.product_id',
                 DB::raw("COALESCE(MAX(order_items.product_name), 'Sản phẩm đã xóa') as product_name"),
@@ -333,8 +333,8 @@ class DashboardMetricsService
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
             ->where('orders.status', OrderStatus::Delivered->value)
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) >= ?', [$startUtc])
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) <= ?', [$endUtc])
+            ->whereRaw('orders.paid_at >= ?', [$startUtc])
+            ->whereRaw('orders.paid_at <= ?', [$endUtc])
             ->select([
                 'order_items.product_id',
                 'order_items.quantity',
@@ -641,20 +641,21 @@ class DashboardMetricsService
             $startUtc = $period['start_utc'];
             $endUtc = $period['end_utc'];
 
-            // Tổng doanh thu toàn cửa hàng từ đơn delivered trong kỳ
-            $shopTotalRev = (int) Order::query()
-                ->where('status', OrderStatus::Delivered->value)
-                ->whereRaw('COALESCE(paid_at, updated_at) >= ?', [$startUtc])
-                ->whereRaw('COALESCE(paid_at, updated_at) <= ?', [$endUtc])
-                ->sum('total_amount');
+            // Tổng doanh thu tiền hàng toàn cửa hàng từ các đơn delivered trong kỳ.
+            // Dùng cùng cơ sở line_total với doanh thu sản phẩm, không bao gồm phí vận chuyển.
+            $shopTotalMerchandiseRevenue = (int) OrderItem::query()
+                ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                ->where('orders.status', OrderStatus::Delivered->value)
+                ->whereBetween('orders.paid_at', [$startUtc, $endUtc])
+                ->sum('order_items.line_total');
 
             // Doanh thu và sản lượng của mặt hàng chỉ định
             $query = OrderItem::query()
                 ->join('orders', 'order_items.order_id', '=', 'orders.id')
                 ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
                 ->where('orders.status', OrderStatus::Delivered->value)
-                ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) >= ?', [$startUtc])
-                ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) <= ?', [$endUtc]);
+                ->whereRaw('orders.paid_at >= ?', [$startUtc])
+                ->whereRaw('orders.paid_at <= ?', [$endUtc]);
 
             if ($targetType === 'product') {
                 $query->where('order_items.product_id', $targetId);
@@ -667,13 +668,13 @@ class DashboardMetricsService
 
             $units = (int) ($res->total_units ?? 0);
             $revenue = (int) ($res->total_revenue ?? 0);
-            $share = $shopTotalRev > 0 ? (float) round(($revenue / $shopTotalRev) * 100, 1) : 0.0;
+            $share = $shopTotalMerchandiseRevenue > 0 ? (float) round(($revenue / $shopTotalMerchandiseRevenue) * 100, 1) : 0.0;
 
             return [
                 'units_sold'              => $units,
                 'revenue'                 => $revenue,
                 'share_of_total_revenue'  => $share,
-                'total_delivered_revenue' => $shopTotalRev,
+                'total_merchandise_revenue' => $shopTotalMerchandiseRevenue,
             ];
         };
 
@@ -683,7 +684,7 @@ class DashboardMetricsService
         // Tính biến động (Delta)
         $deltaUnits = $this->calculateDelta($currentSummary['units_sold'], $previousSummary['units_sold']);
         $deltaRevenue = $this->calculateDelta($currentSummary['revenue'], $previousSummary['revenue']);
-        $deltaShare = $previousSummary['total_delivered_revenue'] > 0
+        $deltaShare = $previousSummary['total_merchandise_revenue'] > 0
             ? (float) round($currentSummary['share_of_total_revenue'] - $previousSummary['share_of_total_revenue'], 1)
             : null;
 
@@ -694,8 +695,8 @@ class DashboardMetricsService
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
             ->where('orders.status', OrderStatus::Delivered->value)
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) >= ?', [$currentPeriod['start_utc']])
-            ->whereRaw('COALESCE(orders.paid_at, orders.updated_at) <= ?', [$currentPeriod['end_utc']]);
+            ->whereRaw('orders.paid_at >= ?', [$currentPeriod['start_utc']])
+            ->whereRaw('orders.paid_at <= ?', [$currentPeriod['end_utc']]);
 
         if ($targetType === 'product') {
             $timelineQuery->where('order_items.product_id', $targetId);
@@ -704,8 +705,8 @@ class DashboardMetricsService
         }
 
         $dateFormatExpr = $isSqlite
-            ? "strftime('%Y-%m-%d', datetime(COALESCE(orders.paid_at, orders.updated_at), '+7 hours'))"
-            : "DATE_FORMAT(DATE_ADD(COALESCE(orders.paid_at, orders.updated_at), INTERVAL 7 HOUR), '%Y-%m-%d')";
+            ? "strftime('%Y-%m-%d', datetime(orders.paid_at, '+7 hours'))"
+            : "DATE_FORMAT(DATE_ADD(orders.paid_at, INTERVAL 7 HOUR), '%Y-%m-%d')";
 
         $rawRows = $timelineQuery->selectRaw("{$dateFormatExpr} as day_date, COALESCE(SUM(order_items.quantity), 0) as units_sold, COALESCE(SUM(order_items.line_total), 0) as revenue")
             ->groupBy('day_date')
@@ -792,6 +793,94 @@ class DashboardMetricsService
                 'share_of_total_revenue' => $deltaShare,
             ],
             'timeline'         => $timeline,
+        ];
+    }
+
+    /**
+     * Phân tích hiệu suất bán hàng theo SKU trong kỳ báo cáo.
+     *
+     * Chỉ tính đơn đã giao và có paid_at trong khoảng thời gian chọn.
+     * SKU, tên sản phẩm, màu và size lấy từ snapshot order_items.
+     * Tồn kho lấy từ product_variants hiện tại.
+     */
+    public function getSkuAnalytics(array $period): array
+    {
+        $rows = OrderItem::query()
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->leftJoin(
+                'product_variants as variants',
+                'order_items.variant_id',
+                '=',
+                'variants.id'
+            )
+            ->where('orders.status', OrderStatus::Delivered->value)
+            ->whereBetween('orders.paid_at', [
+                $period['start_utc'],
+                $period['end_utc'],
+            ])
+            ->select([
+                'order_items.variant_id',
+                'order_items.sku',
+                'order_items.product_name',
+                'order_items.color_name',
+                'order_items.size_name',
+            ])
+            ->selectRaw(
+                'COALESCE(SUM(order_items.quantity), 0) AS units_sold'
+            )
+            ->selectRaw(
+                'COALESCE(SUM(order_items.line_total), 0) AS revenue'
+            )
+            ->selectRaw(
+                'COALESCE(MAX(variants.stock_quantity), 0) AS current_stock'
+            )
+            ->selectRaw(
+                'MAX(CASE WHEN variants.deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS variant_deleted'
+            )
+            ->selectRaw(
+                'MAX(CASE WHEN variants.is_active = 0 THEN 1 ELSE 0 END) AS variant_inactive'
+            )
+            ->selectRaw(
+                'COUNT(DISTINCT order_items.order_id) AS orders_count'
+            )
+            ->groupBy([
+                'order_items.variant_id',
+                'order_items.sku',
+                'order_items.product_name',
+                'order_items.color_name',
+                'order_items.size_name',
+            ])
+            ->orderByDesc('units_sold')
+            ->orderByDesc('revenue')
+            ->orderBy('order_items.sku')
+            ->get();
+
+        $items = $rows->map(fn ($row) => [
+            'variant_id'   => (int) $row->variant_id,
+            'sku'          => (string) $row->sku,
+            'product_name' => (string) $row->product_name,
+            'color_name'   => (string) $row->color_name,
+            'size_name'    => (string) $row->size_name,
+            'units_sold'   => (int) $row->units_sold,
+            'revenue'      => (int) $row->revenue,
+            'current_stock'=> (int) $row->current_stock,
+            'variant_status' => (int) $row->variant_deleted === 1
+                           ? 'deleted'
+                           : ((int) $row->variant_inactive === 1 ? 'inactive' : 'active'),
+            'orders_count' => (int) $row->orders_count,
+        ])->values();
+
+        return [
+            'period' => [
+                'from' => $period['from'],
+                'to'   => $period['to'],
+            ],
+            'summary' => [
+                'sku_count' => $items->pluck('sku')->unique()->count(),
+                'units_sold' => (int) $items->sum('units_sold'),
+                'revenue' => (int) $items->sum('revenue'),
+            ],
+            'items' => $items->all(),
         ];
     }
 }

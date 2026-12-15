@@ -422,6 +422,153 @@ class AdminDashboardUnifiedTest extends TestCase
         $this->assertSame('2026-10-15', $response->json('data.current_period.to'));
     }
 
+    public function test_unified_dashboard_uses_paid_at_and_top_products_selected_range(): void
+    {
+        $admin = $this->createAdmin();
+        $customer = $this->createCustomer();
+        $product = Product::firstOrFail();
+        $variant = ProductVariant::where('product_id', $product->id)->firstOrFail();
+        $now = Carbon::now('Asia/Ho_Chi_Minh');
+
+        $createDeliveredItem = function (?Carbon $paidAt, int $quantity, int $unitPrice) use ($customer, $product, $variant): void {
+            $order = $this->createOrder($customer, [
+                'status'         => OrderStatus::Delivered,
+                'payment_status' => PaymentStatus::Paid,
+                'paid_at'        => $paidAt?->copy()->setTimezone('UTC'),
+                'total_amount'   => ($unitPrice * $quantity) + 30000,
+            ]);
+
+            OrderItem::create([
+                'order_id'     => $order->id,
+                'product_id'   => $product->id,
+                'variant_id'   => $variant->id,
+                'product_name' => $product->name,
+                'sku'          => $variant->sku,
+                'color_name'   => 'Đen',
+                'size_name'    => 'M',
+                'image_url'    => null,
+                'unit_price'   => $unitPrice,
+                'quantity'     => $quantity,
+                'line_total'   => $unitPrice * $quantity,
+            ]);
+        };
+
+        // Within selected 7-day range: included in KPI and Top Products.
+        $createDeliveredItem($now->copy()->subDay(), 2, 100000);
+        // Within 90 days but outside selected 7-day range: excluded from Top Products.
+        $createDeliveredItem($now->copy()->subDays(60), 5, 100000);
+        // Paid-at missing but updated_at is current: must not be treated as revenue by fallback.
+        $createDeliveredItem(null, 3, 100000);
+        // Outside selected 7-day range: excluded from Top Products.
+        $createDeliveredItem($now->copy()->subDays(100), 7, 100000);
+
+        $response = $this->actingAs($admin, 'sanctum')->getJson('/api/admin/dashboard?range=7d');
+        $response->assertStatus(200);
+
+        $this->assertSame(230000, $response->json('data.current.revenue'));
+        $this->assertSame(1, $response->json('data.current.delivered_orders_count'));
+
+        $timelineRevenue = array_sum(array_column($response->json('data.revenue_time_series.timeline'), 'revenue'));
+        $this->assertSame(230000, $timelineRevenue);
+        $this->assertSame(200000, $response->json('data.revenue_by_category.total_delivered_revenue'));
+
+        $topByQuantity = $response->json('data.top_products.by_quantity');
+        $this->assertCount(1, $topByQuantity);
+        $this->assertSame(2, $topByQuantity[0]['total_quantity']);
+        $this->assertSame(200000, $topByQuantity[0]['total_revenue']);
+    }
+
+    public function test_item_performance_share_uses_total_merchandise_revenue_excluding_shipping(): void
+    {
+        $admin = $this->createAdmin();
+        $customer = $this->createCustomer();
+        $product = Product::firstOrFail();
+        $variant = ProductVariant::where('product_id', $product->id)->firstOrFail();
+        $now = Carbon::now('Asia/Ho_Chi_Minh');
+
+        $order = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal'       => 500000,
+            'shipping_fee'   => 30000,
+            'total_amount'   => 530000,
+            'paid_at'        => $now->copy()->setTimezone('UTC'),
+        ]);
+
+        OrderItem::create([
+            'order_id'     => $order->id,
+            'product_id'   => $product->id,
+            'variant_id'   => $variant->id,
+            'product_name' => $product->name,
+            'sku'          => $variant->sku,
+            'color_name'   => 'Đen',
+            'size_name'    => 'M',
+            'image_url'    => null,
+            'unit_price'   => 500000,
+            'quantity'     => 1,
+            'line_total'   => 500000,
+        ]);
+
+        $response = $this->actingAs($admin, 'sanctum')->getJson(
+            "/api/admin/dashboard/item-performance?target_type=product&target_id={$product->id}&range=7d"
+        );
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.summary.revenue', 500000);
+        $response->assertJsonPath('data.summary.total_merchandise_revenue', 500000);
+
+        $this->assertEquals(
+            100.0,
+            (float) $response->json('data.summary.share_of_total_revenue')
+        );
+    }
+
+public function test_item_performance_excludes_delivered_orders_without_paid_at(): void
+{
+    $admin = $this->createAdmin();
+    $customer = $this->createCustomer();
+    $product = Product::firstOrFail();
+    $variant = ProductVariant::where('product_id', $product->id)->firstOrFail();
+    $now = Carbon::now('Asia/Ho_Chi_Minh');
+
+    $order = $this->createOrder($customer, [
+        'status'         => OrderStatus::Delivered,
+        'payment_status' => PaymentStatus::Paid,
+        'subtotal'       => 500000,
+        'shipping_fee'   => 30000,
+        'total_amount'   => 530000,
+        'paid_at'        => null,
+        'updated_at'     => $now->copy()->setTimezone('UTC'),
+    ]);
+
+    OrderItem::create([
+        'order_id'     => $order->id,
+        'product_id'   => $product->id,
+        'variant_id'   => $variant->id,
+        'product_name' => $product->name,
+        'sku'          => $variant->sku,
+        'color_name'   => 'Đen',
+        'size_name'    => 'M',
+        'image_url'    => null,
+        'unit_price'   => 500000,
+        'quantity'     => 1,
+        'line_total'   => 500000,
+    ]);
+
+    $response = $this->actingAs($admin, 'sanctum')->getJson(
+        "/api/admin/dashboard/item-performance?target_type=product&target_id={$product->id}&range=7d"
+    );
+
+    $response->assertStatus(200);
+    $response->assertJsonPath('data.summary.units_sold', 0);
+    $response->assertJsonPath('data.summary.revenue', 0);
+    $response->assertJsonPath('data.summary.total_merchandise_revenue', 0);
+
+    $this->assertEquals(
+        0.0,
+        (float) $response->json('data.summary.share_of_total_revenue')
+    );
+}
+
     public function test_operational_alerts_order_matches_specification(): void
     {
         $admin = $this->createAdmin();
@@ -437,5 +584,101 @@ class AdminDashboardUnifiedTest extends TestCase
         $this->assertSame('/admin/orders?status=pending', $alerts[1]['link']);
         $this->assertSame('refund_pending', $alerts[2]['id']);
         $this->assertSame('/admin/orders?payment_status=refund_pending', $alerts[2]['link']);
+    }
+
+    public function test_sku_analytics_aggregates_delivered_sales_by_snapshot_sku(): void
+    {
+        $admin = $this->createAdmin();
+        $customer = $this->createCustomer();
+
+        $product = Product::firstOrFail();
+        $variant = ProductVariant::where('product_id', $product->id)
+            ->firstOrFail();
+
+        $variant->update(['stock_quantity' => 7]);
+
+        $paidAt = Carbon::now('UTC')->subDays(2);
+
+        $createItem = function (Order $order, int $quantity, int $lineTotal) use (
+            $product,
+            $variant
+        ): void {
+            OrderItem::create([
+                'order_id'     => $order->id,
+                'product_id'   => $product->id,
+                'variant_id'   => $variant->id,
+                'product_name' => 'Áo sơ mi snapshot',
+                'sku'          => 'SKU-SNAPSHOT-001',
+                'color_name'   => 'Đen',
+                'size_name'    => 'M',
+                'image_url'    => null,
+                'unit_price'   => 100000,
+                'quantity'     => $quantity,
+                'line_total'   => $lineTotal,
+            ]);
+        };
+
+        // Hai đơn đã giao và thanh toán trong kỳ.
+        $order1 = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $order2 = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $createItem($order1, 2, 200000);
+        $createItem($order2, 3, 330000);
+
+        // Đơn chưa giao không được tính.
+        $pendingOrder = $this->createOrder($customer, [
+            'status'         => OrderStatus::Pending,
+            'payment_status' => PaymentStatus::Unpaid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $createItem($pendingOrder, 9, 990000);
+
+        // Đơn đã giao nhưng không có paid_at cũng không được tính.
+        $missingPaidAtOrder = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+        ]);
+
+        $createItem($missingPaidAtOrder, 11, 1100000);
+
+        $response = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $response->assertStatus(200)
+        ->assertJsonPath('data.summary.sku_count', 1)
+        ->assertJsonPath('data.summary.units_sold', 5)
+        ->assertJsonPath('data.summary.revenue', 530000)
+        ->assertJsonPath('data.items.0.sku', 'SKU-SNAPSHOT-001')
+        ->assertJsonPath('data.items.0.current_stock', 7)
+        ->assertJsonPath('data.items.0.orders_count', 2)
+        ->assertJsonPath('data.items.0.variant_status', 'active');
+
+        // Kiểm tra biến thể ngừng hoạt động.
+        $variant->forceFill(['is_active' => false])->save();
+
+        $inactiveResponse = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $inactiveResponse->assertStatus(200)
+            ->assertJsonPath('data.items.0.variant_status', 'inactive');
+
+        // Kiểm tra biến thể đã bị xóa mềm.
+        $variant->delete();
+
+        $deletedResponse = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $deletedResponse->assertStatus(200)
+            ->assertJsonPath('data.items.0.variant_status', 'deleted');
     }
 }

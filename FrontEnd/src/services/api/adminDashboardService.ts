@@ -8,6 +8,8 @@ import type {
   DashboardRange,
   ItemPerformanceData,
   ItemPerformanceQueryParams,
+  SkuAnalyticsData,
+  SkuAnalyticsQueryParams,
 } from '@/types/adminDashboard'
 import type { ApiSingleResponse } from '@/types/api'
 
@@ -62,6 +64,34 @@ export const adminDashboardService = {
         signal,
       },
     )
+    return response.data.data
+  },
+
+  /**
+   * Lấy dữ liệu phân tích hiệu suất theo SKU
+   * GET /api/admin/dashboard/sku-analytics
+   */
+  async getSkuAnalytics(
+    params: SkuAnalyticsQueryParams = {},
+    signal?: AbortSignal,
+  ): Promise<SkuAnalyticsData> {
+    const query: Record<string, string> = {
+      range: params.range ?? '30d',
+    }
+
+    if (params.range === 'custom') {
+      if (params.from) query.from = params.from
+      if (params.to) query.to = params.to
+    }
+
+    const response = await apiClient.get<ApiSingleResponse<SkuAnalyticsData>>(
+      '/admin/dashboard/sku-analytics',
+      {
+        params: query,
+        signal,
+      },
+    )
+
     return response.data.data
   },
 

@@ -363,7 +363,7 @@ export const DashboardItemPerformancePanel: React.FC = () => {
             </div>
 
             <div className={styles.metricCard}>
-              <span className={styles.metricLabel}>Doanh thu ghi nhận</span>
+              <span className={styles.metricLabel}>Doanh thu tiền hàng</span>
               <span className={styles.metricValue}>
                 {formatCurrency(performanceData.summary.revenue)}
               </span>

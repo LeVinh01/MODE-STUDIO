@@ -46,6 +46,12 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
   const [isSearchingProducts, setIsSearchingProducts] = useState(false)
 
   const triggerRef = useRef<HTMLDivElement>(null)
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null)
+
+  const setTriggerRef = useCallback((node: HTMLDivElement | null) => {
+    triggerRef.current = node
+    setPortalContainer(node?.closest<HTMLElement>('[data-theme]') ?? null)
+  }, [])
   const dropdownRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -60,8 +66,8 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
     if (!triggerRef.current) return
     const rect = triggerRef.current.getBoundingClientRect()
     setDropdownPosition({
-      top: rect.bottom + window.scrollY + 4,
-      left: rect.left + window.scrollX,
+      top: rect.bottom + 4,
+      left: rect.left,
       width: Math.max(rect.width, 320),
     })
   }, [])
@@ -270,15 +276,14 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
     <div className={styles.comboboxContainer}>
       {/* Trigger Box */}
       <div
-        ref={triggerRef}
+        ref={setTriggerRef}
         role="combobox"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls="dashboard-item-combobox-list"
         tabIndex={disabled ? -1 : 0}
-        className={`${styles.triggerBox} ${isOpen ? styles.focused : ''} ${
-          disabled ? styles.disabled : ''
-        }`}
+        className={`${styles.triggerBox} ${isOpen ? styles.focused : ''} ${disabled ? styles.disabled : ''
+          }`}
         onClick={() => {
           if (!disabled) setIsOpen((prev) => !prev)
         }}
@@ -289,9 +294,8 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
         </span>
 
         <span
-          className={`${styles.selectedLabel} ${
-            selectedId === null ? styles.placeholder : ''
-          }`}
+          className={`${styles.selectedLabel} ${selectedId === null ? styles.placeholder : ''
+            }`}
           title={selectedName || placeholderText}
         >
           {selectedName || placeholderText}
@@ -382,11 +386,9 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
                       key={`${opt.id}-${idx}`}
                       role="option"
                       aria-selected={isSelected}
-                      className={`${styles.optionItem} ${
-                        isSelected ? styles.selected : ''
-                      } ${isHighlighted ? styles.highlighted : ''} ${
-                        opt.isRootGroup ? styles.rootGroup : ''
-                      } ${opt.isIndent ? styles.indented : ''}`}
+                      className={`${styles.optionItem} ${isSelected ? styles.selected : ''
+                        } ${isHighlighted ? styles.highlighted : ''} ${opt.isRootGroup ? styles.rootGroup : ''
+                        } ${opt.isIndent ? styles.indented : ''}`}
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       onClick={() => handleSelectOption(opt)}
                     >
@@ -418,7 +420,7 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
               </div>
             )}
           </div>,
-          document.body,
+          portalContainer ?? document.body,
         )}
     </div>
   )

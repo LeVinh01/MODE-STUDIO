@@ -72,6 +72,25 @@ class AdminDashboardController extends Controller
     }
 
     /**
+     * Phân tích hiệu suất bán hàng theo SKU.
+     * GET /api/admin/dashboard/sku-analytics
+     */
+    public function skuAnalytics( AdminDashboardUnifiedRequest $request, DashboardMetricsService $metricsService): JsonResponse
+    {
+        $dateRanges = $metricsService->resolveDateRanges(
+            (string) $request->input('range', '30d'),
+            $request->input('from'),
+            $request->input('to')
+        );
+
+        return response()->json([
+            'data' => $metricsService->getSkuAnalytics(
+                $dateRanges['current']
+            ),
+        ], 200);
+    }
+
+    /**
      * Hiệu suất theo mặt hàng (Product / Category Performance)
      * GET /api/admin/dashboard/item-performance
      */

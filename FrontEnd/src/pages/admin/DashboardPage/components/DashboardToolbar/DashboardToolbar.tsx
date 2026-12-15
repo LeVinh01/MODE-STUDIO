@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { DashboardPeriodInfo, DashboardRange } from '@/types/adminDashboard'
 import { getTodayVn, getDaysAgoVn, getStartOfMonthVn } from '@/utils/formatters'
@@ -33,6 +33,31 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
   const [inputTo, setInputTo] = useState(initialTo)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
+  const stickySentinelRef = useRef<HTMLDivElement>(null)
+  const [isSticky, setIsSticky] = useState(false)
+
+  useEffect(() => {
+    const sentinel = stickySentinelRef.current
+
+    if (!sentinel) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry) {
+          setIsSticky(!entry.isIntersecting)
+        }
+      },
+      {
+        rootMargin: '-56px 0px 0px 0px',
+        threshold: 0,
+      },
+    )
+
+    observer.observe(sentinel)
+
+    return () => observer.disconnect()
+  }, [])
   // Determine active preset
   const getActivePreset = (): DashboardRange | 'custom' => {
     if (currentRange !== 'custom') {
@@ -92,105 +117,115 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
     (currentRange === 'custom' && inputFrom === customFrom && inputTo === customTo)
 
   return (
-    <div className={styles.container}>
-      <div className={styles.mainRow}>
-        {/* Preset Group (Restored original buttons + 90d) */}
-        <div className={styles.presetGroup} role="group" aria-label="Chọn khoảng thời gian nhanh">
-          <button
-            type="button"
-            className={`${styles.presetBtn} ${activePreset === '7d' ? styles.active : ''}`}
-            onClick={() => handleSelectPreset('7d')}
-          >
-            7 ngày qua
-          </button>
-          <button
-            type="button"
-            className={`${styles.presetBtn} ${activePreset === '30d' ? styles.active : ''}`}
-            onClick={() => handleSelectPreset('30d')}
-          >
-            30 ngày qua
-          </button>
-          <button
-            type="button"
-            className={`${styles.presetBtn} ${activePreset === '90d' ? styles.active : ''}`}
-            onClick={() => handleSelectPreset('90d')}
-          >
-            90 ngày qua
-          </button>
-          <button
-            type="button"
-            className={`${styles.presetBtn} ${activePreset === 'this_month' ? styles.active : ''}`}
-            onClick={() => handleSelectPreset('this_month')}
-          >
-            Tháng này
-          </button>
+    <>
+      <div
+        ref={stickySentinelRef}
+        className={styles.stickySentinel}
+        aria-hidden="true"
+      />
+
+      <div
+        className={`${styles.container} ${isSticky ? styles.isSticky : ''}`}
+      >
+        <div className={styles.mainRow}>
+          {/* Preset Group (Restored original buttons + 90d) */}
+          <div className={styles.presetGroup} role="group" aria-label="Chọn khoảng thời gian nhanh">
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === '7d' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('7d')}
+            >
+              7 ngày qua
+            </button>
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === '30d' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('30d')}
+            >
+              30 ngày qua
+            </button>
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === '90d' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('90d')}
+            >
+              90 ngày qua
+            </button>
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === 'this_month' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('this_month')}
+            >
+              Tháng này
+            </button>
+          </div>
+
+          {/* Custom Range Form (Restored original inline date controls) */}
+          <form className={styles.customRangeForm} onSubmit={handleApplyCustom}>
+            <div className={styles.dateInputWrapper}>
+              <span>Từ:</span>
+              <input
+                type="date"
+                className={styles.dateInput}
+                value={inputFrom}
+                max={getTodayVn()}
+                onChange={(e) => {
+                  setInputFrom(e.target.value)
+                  setErrorMsg(null)
+                }}
+                aria-label="Từ ngày"
+              />
+            </div>
+            <div className={styles.dateInputWrapper}>
+              <span>Đến:</span>
+              <input
+                type="date"
+                className={styles.dateInput}
+                value={inputTo}
+                max={getTodayVn()}
+                onChange={(e) => {
+                  setInputTo(e.target.value)
+                  setErrorMsg(null)
+                }}
+                aria-label="Đến ngày"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className={styles.applyBtn}
+              disabled={isApplyDisabled}
+            >
+              Áp dụng
+            </button>
+
+            <button
+              type="button"
+              className={styles.refreshBtn}
+              onClick={onRefresh}
+              disabled={isLoading}
+              title="Tải lại dữ liệu"
+              aria-label="Làm mới dữ liệu"
+            >
+              <RefreshCw className={isLoading ? styles.spinning : ''} size={14} />
+              <span>Làm mới</span>
+            </button>
+          </form>
         </div>
 
-        {/* Custom Range Form (Restored original inline date controls) */}
-        <form className={styles.customRangeForm} onSubmit={handleApplyCustom}>
-          <div className={styles.dateInputWrapper}>
-            <span>Từ:</span>
-            <input
-              type="date"
-              className={styles.dateInput}
-              value={inputFrom}
-              max={getTodayVn()}
-              onChange={(e) => {
-                setInputFrom(e.target.value)
-                setErrorMsg(null)
-              }}
-              aria-label="Từ ngày"
-            />
-          </div>
-          <div className={styles.dateInputWrapper}>
-            <span>Đến:</span>
-            <input
-              type="date"
-              className={styles.dateInput}
-              value={inputTo}
-              max={getTodayVn()}
-              onChange={(e) => {
-                setInputTo(e.target.value)
-                setErrorMsg(null)
-              }}
-              aria-label="Đến ngày"
-            />
-          </div>
+        {/* Date Span Badge & Inline Error */}
+        <div className={styles.footerRow}>
+          {periodInfo && (
+            <div className={styles.periodBadge}>
+              <span>Kỳ xem: {periodInfo.from} ― {periodInfo.to}</span>
+              <span className={styles.durationTag}>({periodInfo.duration_days} ngày)</span>
+            </div>
+          )}
 
-          <button
-            type="submit"
-            className={styles.applyBtn}
-            disabled={isApplyDisabled}
-          >
-            Áp dụng
-          </button>
-
-          <button
-            type="button"
-            className={styles.refreshBtn}
-            onClick={onRefresh}
-            disabled={isLoading}
-            title="Tải lại dữ liệu"
-            aria-label="Làm mới dữ liệu"
-          >
-            <RefreshCw className={isLoading ? styles.spinning : ''} size={14} />
-            <span>Làm mới</span>
-          </button>
-        </form>
+          {errorMsg && <div className={styles.errorMessage} role="alert">{errorMsg}</div>}
+        </div>
       </div>
-
-      {/* Date Span Badge & Inline Error */}
-      <div className={styles.footerRow}>
-        {periodInfo && (
-          <div className={styles.periodBadge}>
-            <span>Kỳ xem: {periodInfo.from} ― {periodInfo.to}</span>
-            <span className={styles.durationTag}>({periodInfo.duration_days} ngày)</span>
-          </div>
-        )}
-
-        {errorMsg && <div className={styles.errorMessage} role="alert">{errorMsg}</div>}
-      </div>
-    </div>
+    </>
   )
 }
 export default DashboardToolbar

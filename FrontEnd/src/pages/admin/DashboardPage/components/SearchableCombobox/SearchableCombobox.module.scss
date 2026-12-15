@@ -97,8 +97,8 @@
 // Floating Portal Dropdown List
 // -----------------------------------------------------------------------------
 .dropdownPortal {
-  position: absolute;
-  z-index: 9999;
+  position: fixed;
+  z-index: 25;
   background: var(--admin-bg-card);
   border: 1px solid var(--admin-border-strong);
   border-radius: var(--admin-radius, 2px);

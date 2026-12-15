@@ -175,7 +175,7 @@ export interface ItemPerformanceSummary {
   units_sold: number
   revenue: number
   share_of_total_revenue: number
-  total_delivered_revenue: number
+  total_merchandise_revenue: number
 }
 
 export interface ItemPerformanceDelta {
@@ -213,4 +213,43 @@ export interface ItemPerformanceQueryParams {
   from?: string
   to?: string
   granularity?: 'auto' | 'day' | 'week' | 'month'
+}
+// =============================================================================
+// SKU Analytics
+// =============================================================================
+
+export interface SkuAnalyticsPeriod {
+  from: string
+  to: string
+}
+
+export interface SkuAnalyticsSummary {
+  sku_count: number
+  units_sold: number
+  revenue: number
+}
+
+export interface SkuAnalyticsItem {
+  variant_id: number
+  sku: string
+  product_name: string
+  color_name: string
+  size_name: string
+  units_sold: number
+  revenue: number
+  current_stock: number
+  variant_status: 'active' | 'inactive' | 'deleted'
+  orders_count: number
+}
+
+export interface SkuAnalyticsData {
+  period: SkuAnalyticsPeriod
+  summary: SkuAnalyticsSummary
+  items: SkuAnalyticsItem[]
+}
+
+export interface SkuAnalyticsQueryParams {
+  range?: DashboardRange
+  from?: string
+  to?: string
 }
