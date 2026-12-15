@@ -795,4 +795,92 @@ class DashboardMetricsService
             'timeline'         => $timeline,
         ];
     }
+
+    /**
+     * Phân tích hiệu suất bán hàng theo SKU trong kỳ báo cáo.
+     *
+     * Chỉ tính đơn đã giao và có paid_at trong khoảng thời gian chọn.
+     * SKU, tên sản phẩm, màu và size lấy từ snapshot order_items.
+     * Tồn kho lấy từ product_variants hiện tại.
+     */
+    public function getSkuAnalytics(array $period): array
+    {
+        $rows = OrderItem::query()
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->leftJoin(
+                'product_variants as variants',
+                'order_items.variant_id',
+                '=',
+                'variants.id'
+            )
+            ->where('orders.status', OrderStatus::Delivered->value)
+            ->whereBetween('orders.paid_at', [
+                $period['start_utc'],
+                $period['end_utc'],
+            ])
+            ->select([
+                'order_items.variant_id',
+                'order_items.sku',
+                'order_items.product_name',
+                'order_items.color_name',
+                'order_items.size_name',
+            ])
+            ->selectRaw(
+                'COALESCE(SUM(order_items.quantity), 0) AS units_sold'
+            )
+            ->selectRaw(
+                'COALESCE(SUM(order_items.line_total), 0) AS revenue'
+            )
+            ->selectRaw(
+                'COALESCE(MAX(variants.stock_quantity), 0) AS current_stock'
+            )
+            ->selectRaw(
+                'MAX(CASE WHEN variants.deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS variant_deleted'
+            )
+            ->selectRaw(
+                'MAX(CASE WHEN variants.is_active = 0 THEN 1 ELSE 0 END) AS variant_inactive'
+            )
+            ->selectRaw(
+                'COUNT(DISTINCT order_items.order_id) AS orders_count'
+            )
+            ->groupBy([
+                'order_items.variant_id',
+                'order_items.sku',
+                'order_items.product_name',
+                'order_items.color_name',
+                'order_items.size_name',
+            ])
+            ->orderByDesc('units_sold')
+            ->orderByDesc('revenue')
+            ->orderBy('order_items.sku')
+            ->get();
+
+        $items = $rows->map(fn ($row) => [
+            'variant_id'   => (int) $row->variant_id,
+            'sku'          => (string) $row->sku,
+            'product_name' => (string) $row->product_name,
+            'color_name'   => (string) $row->color_name,
+            'size_name'    => (string) $row->size_name,
+            'units_sold'   => (int) $row->units_sold,
+            'revenue'      => (int) $row->revenue,
+            'current_stock'=> (int) $row->current_stock,
+            'variant_status' => (int) $row->variant_deleted === 1
+                           ? 'deleted'
+                           : ((int) $row->variant_inactive === 1 ? 'inactive' : 'active'),
+            'orders_count' => (int) $row->orders_count,
+        ])->values();
+
+        return [
+            'period' => [
+                'from' => $period['from'],
+                'to'   => $period['to'],
+            ],
+            'summary' => [
+                'sku_count' => $items->pluck('sku')->unique()->count(),
+                'units_sold' => (int) $items->sum('units_sold'),
+                'revenue' => (int) $items->sum('revenue'),
+            ],
+            'items' => $items->all(),
+        ];
+    }
 }

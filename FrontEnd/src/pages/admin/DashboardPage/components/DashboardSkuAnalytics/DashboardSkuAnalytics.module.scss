@@ -1,0 +1,225 @@
+
+@use '@/styles/abstracts/admin-tokens' as *;
+
+.card {
+  background: var(--admin-bg-card);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius, 2px);
+  padding: 20px 22px;
+  margin-bottom: 24px;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.title {
+  font-family: var(--admin-font-sans);
+  font-size: var(--admin-font-size-section, 15px);
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  margin: 0 0 4px;
+}
+
+.subtitle {
+  font-family: var(--admin-font-sans);
+  font-size: var(--admin-font-size-ui, 12px);
+  color: var(--admin-text-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.summaryCard {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 16px;
+  border: 1px solid var(--admin-border-subtle);
+  border-radius: var(--admin-radius, 2px);
+  min-width: 0;
+}
+
+.summaryIcon {
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--admin-border-subtle);
+  color: var(--admin-text-secondary);
+  border-radius: var(--admin-radius, 2px);
+}
+
+.summaryLabel {
+  font-family: var(--admin-font-sans);
+  font-size: var(--admin-font-size-ui, 12px);
+  color: var(--admin-text-secondary);
+  min-width: 0;
+}
+
+.summaryValue {
+  font-family: var(--admin-font-mono);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+
+.tableHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+
+  @media (max-width: 480px) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.tableTitle {
+  font-family: var(--admin-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  margin: 0;
+}
+
+.itemCount {
+  font-family: var(--admin-font-mono);
+  font-size: 11px;
+  color: var(--admin-text-secondary);
+  white-space: nowrap;
+}
+
+.tableWrapper {
+  overflow-x: auto;
+  border: 1px solid var(--admin-border-subtle);
+  border-radius: var(--admin-radius, 2px);
+}
+
+.table {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--admin-font-size-body, 13px);
+
+  th {
+    background: var(--admin-border-subtle);
+    color: var(--admin-text-secondary);
+    font-family: var(--admin-font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--admin-border);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--admin-border-subtle);
+    color: var(--admin-text-primary);
+    font-family: var(--admin-font-sans);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tbody tr:hover td {
+    background-color: rgba(0, 0, 0, 0.015);
+  }
+
+  tfoot {
+    background: var(--admin-border-subtle);
+    border-top: 2px solid var(--admin-border);
+
+    td {
+      font-weight: 600;
+      border-bottom: none;
+    }
+  }
+}
+
+.skuCell {
+  font-family: var(--admin-font-mono) !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.productCell {
+  min-width: 180px;
+  max-width: 260px;
+  white-space: normal !important;
+  font-weight: 500;
+}
+
+.numericCell {
+  text-align: right;
+  font-family: var(--admin-font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.revenueCell {
+  text-align: right;
+  font-family: var(--admin-font-mono) !important;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.stateMessage {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--admin-text-secondary);
+  font-family: var(--admin-font-sans);
+  font-size: 12px;
+  line-height: 1.6;
+
+  p {
+    margin: 0;
+  }
+}
+
+.statusCell {
+  white-space: nowrap;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius, 2px);
+  background: var(--admin-border-subtle);
+  color: var(--admin-text-secondary);
+  font-family: var(--admin-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}

@@ -201,3 +201,38 @@
     transform: rotate(360deg);
   }
 }
+
+// Sentinel used to detect when the toolbar reaches the sticky position.
+.stickySentinel {
+  height: 1px;
+  margin-bottom: -1px;
+  pointer-events: none;
+}
+
+// Sticky behavior is enabled on desktop and tablet.
+@media (min-width: 769px) {
+  .container {
+    position: sticky;
+    top: 56px;
+    z-index: 30;
+  }
+
+  .isSticky {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  }
+
+  // Hide only the period information, not inline validation errors.
+  .isSticky .periodBadge {
+    display: none;
+  }
+}
+
+// Mobile: keep the toolbar in normal document flow.
+@media (max-width: 768px) {
+  .container {
+    position: static;
+    top: auto;
+    z-index: auto;
+    box-shadow: none;
+  }
+}

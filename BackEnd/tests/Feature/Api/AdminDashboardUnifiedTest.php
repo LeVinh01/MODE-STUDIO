@@ -585,4 +585,100 @@ public function test_item_performance_excludes_delivered_orders_without_paid_at(
         $this->assertSame('refund_pending', $alerts[2]['id']);
         $this->assertSame('/admin/orders?payment_status=refund_pending', $alerts[2]['link']);
     }
+
+    public function test_sku_analytics_aggregates_delivered_sales_by_snapshot_sku(): void
+    {
+        $admin = $this->createAdmin();
+        $customer = $this->createCustomer();
+
+        $product = Product::firstOrFail();
+        $variant = ProductVariant::where('product_id', $product->id)
+            ->firstOrFail();
+
+        $variant->update(['stock_quantity' => 7]);
+
+        $paidAt = Carbon::now('UTC')->subDays(2);
+
+        $createItem = function (Order $order, int $quantity, int $lineTotal) use (
+            $product,
+            $variant
+        ): void {
+            OrderItem::create([
+                'order_id'     => $order->id,
+                'product_id'   => $product->id,
+                'variant_id'   => $variant->id,
+                'product_name' => 'Áo sơ mi snapshot',
+                'sku'          => 'SKU-SNAPSHOT-001',
+                'color_name'   => 'Đen',
+                'size_name'    => 'M',
+                'image_url'    => null,
+                'unit_price'   => 100000,
+                'quantity'     => $quantity,
+                'line_total'   => $lineTotal,
+            ]);
+        };
+
+        // Hai đơn đã giao và thanh toán trong kỳ.
+        $order1 = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $order2 = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $createItem($order1, 2, 200000);
+        $createItem($order2, 3, 330000);
+
+        // Đơn chưa giao không được tính.
+        $pendingOrder = $this->createOrder($customer, [
+            'status'         => OrderStatus::Pending,
+            'payment_status' => PaymentStatus::Unpaid,
+            'paid_at'        => $paidAt,
+        ]);
+
+        $createItem($pendingOrder, 9, 990000);
+
+        // Đơn đã giao nhưng không có paid_at cũng không được tính.
+        $missingPaidAtOrder = $this->createOrder($customer, [
+            'status'         => OrderStatus::Delivered,
+            'payment_status' => PaymentStatus::Paid,
+        ]);
+
+        $createItem($missingPaidAtOrder, 11, 1100000);
+
+        $response = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $response->assertStatus(200)
+        ->assertJsonPath('data.summary.sku_count', 1)
+        ->assertJsonPath('data.summary.units_sold', 5)
+        ->assertJsonPath('data.summary.revenue', 530000)
+        ->assertJsonPath('data.items.0.sku', 'SKU-SNAPSHOT-001')
+        ->assertJsonPath('data.items.0.current_stock', 7)
+        ->assertJsonPath('data.items.0.orders_count', 2)
+        ->assertJsonPath('data.items.0.variant_status', 'active');
+
+        // Kiểm tra biến thể ngừng hoạt động.
+        $variant->forceFill(['is_active' => false])->save();
+
+        $inactiveResponse = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $inactiveResponse->assertStatus(200)
+            ->assertJsonPath('data.items.0.variant_status', 'inactive');
+
+        // Kiểm tra biến thể đã bị xóa mềm.
+        $variant->delete();
+
+        $deletedResponse = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/dashboard/sku-analytics?range=7d');
+
+        $deletedResponse->assertStatus(200)
+            ->assertJsonPath('data.items.0.variant_status', 'deleted');
+    }
 }

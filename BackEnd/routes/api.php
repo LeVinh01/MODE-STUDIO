@@ -112,6 +112,7 @@ Route::middleware(['auth:sanctum', 'active', 'role:admin,operator'])->prefix('ad
         Route::get('/summary', [AdminDashboardController::class, 'summary']);
         Route::get('/revenue', [AdminDashboardController::class, 'revenue']);
         Route::get('/top-products', [AdminDashboardController::class, 'topProducts']);
+        Route::get('/sku-analytics', [AdminDashboardController::class, 'skuAnalytics']);
         Route::get('/item-performance', [AdminDashboardController::class, 'itemPerformance']);
     });
 });
