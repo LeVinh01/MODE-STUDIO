@@ -320,6 +320,33 @@ class VnPayPaymentTest extends TestCase
             ->assertJsonPath('message', 'Chữ ký giao dịch không hợp lệ.');
     }
 
+    public function test_vnpay_verify_rejects_array_parameter_with_400(): void
+    {
+        $payload = $this->buildSignedVnPayPayload();
+
+        // Giả lập tham số VNPay không đúng kiểu dữ liệu.
+        $payload['vnp_TxnRef'] = ['INVALID_ARRAY_VALUE'];
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+
+        $response->assertStatus(400)
+            ->assertJsonPath('status', 'invalid_signature')
+            ->assertJsonPath('message', 'Chữ ký giao dịch không hợp lệ.');
+    }
+
+    public function test_vnpay_verify_rejects_array_secure_hash_with_400(): void
+    {
+        $payload = $this->buildSignedVnPayPayload();
+
+        $payload['vnp_SecureHash'] = ['INVALID_ARRAY_VALUE'];
+
+        $response = $this->postJson('/api/payment/vnpay/verify', $payload);
+
+        $response->assertStatus(400)
+            ->assertJsonPath('status', 'invalid_signature')
+            ->assertJsonPath('message', 'Chữ ký giao dịch không hợp lệ.');
+    }
+
     public function test_vnpay_verify_rejects_mismatched_tmn_code_with_400(): void
     {
         $payload = $this->buildSignedVnPayPayload([

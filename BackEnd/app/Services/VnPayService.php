@@ -65,32 +65,48 @@ class VnPayService
 
     /**
      * Xác thực chữ ký HMAC SHA512 từ tham số VNPay trả về
-     */
-    public function verifySignature(array $inputParams): bool
+    */
+        public function verifySignature(array $inputParams): bool
     {
         $hashSecret = (string) config('services.vnpay.hash_secret', '');
-        $vnp_SecureHash = (string) ($inputParams['vnp_SecureHash'] ?? '');
+        $vnp_SecureHash = $inputParams['vnp_SecureHash'] ?? null;
 
-        if ($hashSecret === '' || $vnp_SecureHash === '') {
+        if (
+            $hashSecret === ''
+            || !is_string($vnp_SecureHash)
+            || $vnp_SecureHash === ''
+        ) {
             return false;
         }
 
         $vnp_Params = [];
+
         foreach ($inputParams as $key => $value) {
-            if (str_starts_with((string) $key, 'vnp_') && $key !== 'vnp_SecureHash' && $key !== 'vnp_SecureHashType') {
+            if (
+                str_starts_with((string) $key, 'vnp_')
+                && $key !== 'vnp_SecureHash'
+                && $key !== 'vnp_SecureHashType'
+            ) {
+                if (!is_scalar($value) && $value !== null) {
+                    return false;
+                }
+
                 $vnp_Params[$key] = $value;
             }
         }
 
         ksort($vnp_Params);
+
         $i = 0;
         $hashdata = '';
 
         foreach ($vnp_Params as $key => $value) {
+            $encodedValue = urlencode((string) ($value ?? ''));
+
             if ($i === 1) {
-                $hashdata .= '&' . urlencode($key) . '=' . urlencode((string) $value);
+                $hashdata .= '&' . urlencode($key) . '=' . $encodedValue;
             } else {
-                $hashdata .= urlencode($key) . '=' . urlencode((string) $value);
+                $hashdata .= urlencode($key) . '=' . $encodedValue;
                 $i = 1;
             }
         }
