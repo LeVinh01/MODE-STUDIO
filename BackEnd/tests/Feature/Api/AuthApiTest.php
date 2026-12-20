@@ -3,11 +3,13 @@
 namespace Tests\Feature\Api;
 
 use App\Enums\UserStatus;
+use App\Mail\RegistrationOtpMail;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AuthApiTest extends TestCase
@@ -30,12 +32,13 @@ class AuthApiTest extends TestCase
         $customerRole = Role::where('name', 'customer')->firstOrFail();
 
         return User::create(array_merge([
-            'full_name' => 'Test User',
-            'email'     => 'test@example.com',
-            'phone'     => '0901234567',
-            'password'  => Hash::make('Secret123!'),
-            'role_id'   => $customerRole->id,
-            'status'    => UserStatus::Active,
+            'full_name'         => 'Test User',
+            'email'             => 'test@example.com',
+            'phone'             => '0901234567',
+            'password'          => Hash::make('Secret123!'),
+            'role_id'           => $customerRole->id,
+            'status'            => UserStatus::Active,
+            'email_verified_at' => now(),
         ], $attributes));
     }
 
@@ -45,6 +48,8 @@ class AuthApiTest extends TestCase
 
     public function test_register_successfully_creates_customer_and_returns_token(): void
     {
+        Mail::fake();
+
         $payload = [
             'full_name'             => 'Nguyen Van A',
             'email'                 => 'VANA@EXAMPLE.COM ', // Viết hoa và có khoảng trắng
@@ -57,38 +62,42 @@ class AuthApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonStructure([
-                'user' => [
-                    'id',
-                    'full_name',
-                    'email',
-                    'phone',
-                    'role',
-                    'status',
-                    'email_verified_at',
-                    'last_login_at',
-                ],
-                'token',
+                'message',
+                'requires_verification',
+                'email',
+                'expires_in',
+                'resend_available_in',
             ])
+            ->assertJsonMissing(['token'])
             ->assertJsonMissing(['password'])
-            ->assertJsonMissing(['data']);
+            ->assertJsonMissing(['data'])
+            ->assertJsonPath('requires_verification', true)
+            ->assertJsonPath('email', 'vana@example.com')
+            ->assertJsonPath('expires_in', 600)
+            ->assertJsonPath('resend_available_in', 60);
 
-        $responseData = $response->json();
-        $this->assertEquals('Nguyen Van A', $responseData['user']['full_name']);
-        $this->assertEquals('vana@example.com', $responseData['user']['email']); // Đã chuẩn hóa chữ thường
-        $this->assertEquals('0912345678', $responseData['user']['phone']); // Đã trim
-        $this->assertEquals('customer', $responseData['user']['role']);
-        $this->assertEquals('active', $responseData['user']['status']);
-        $this->assertNotEmpty($responseData['token']);
+        // Xác nhận trong database: chưa xác minh và đã lưu OTP hash
+        $user = User::where('email', 'vana@example.com')->firstOrFail();
+        $this->assertEquals('Nguyen Van A', $user->full_name);
+        $this->assertEquals('0912345678', $user->phone);
+        $this->assertEquals('active', $user->status->value);
+        $this->assertNull($user->email_verified_at);
+        $this->assertNotNull($user->verification_code_hash);
+        $this->assertNotNull($user->verification_code_sent_at);
+        $this->assertNotNull($user->verification_code_expires_at);
 
-        // Xác nhận trong database
-        $this->assertDatabaseHas('users', [
-            'email'   => 'vana@example.com',
-            'status'  => 'active',
-        ]);
+        Mail::assertQueued(RegistrationOtpMail::class, function (RegistrationOtpMail $mail) use ($user) {
+            return $mail->hasTo($user->email)
+                && strlen($mail->otpCode) === 6
+                && $mail->otpCode !== $user->verification_code_hash
+                && Hash::check($mail->otpCode, $user->verification_code_hash);
+        });
     }
 
     public function test_register_ignores_client_provided_role_and_status(): void
     {
+        Mail::fake();
+
         $adminRole = Role::where('name', 'admin')->firstOrFail();
 
         $payload = [
@@ -102,17 +111,14 @@ class AuthApiTest extends TestCase
 
         $response = $this->postJson('/api/auth/register', $payload);
 
-        $response->assertStatus(201);
-        $user = $response->json('user');
-
-        // Phải luôn là customer và active
-        $this->assertEquals('customer', $user['role']);
-        $this->assertEquals('active', $user['status']);
+        $response->assertStatus(201)
+            ->assertJsonMissing(['token']);
 
         $this->assertDatabaseHas('users', [
-            'email'   => 'hacker@example.com',
-            'role_id' => Role::where('name', 'customer')->first()->id,
-            'status'  => 'active',
+            'email'             => 'hacker@example.com',
+            'role_id'           => Role::where('name', 'customer')->first()->id,
+            'status'            => 'active',
+            'email_verified_at' => null,
         ]);
     }
 
@@ -474,6 +480,8 @@ class AuthApiTest extends TestCase
 
     public function test_password_is_never_returned_in_any_auth_response(): void
     {
+        Mail::fake();
+
         // A. Register
         $regResponse = $this->postJson('/api/auth/register', [
             'full_name'             => 'No Pass Test',
@@ -482,7 +490,23 @@ class AuthApiTest extends TestCase
             'password_confirmation' => 'SecretPassword123!',
         ]);
         $regResponse->assertStatus(201)
-            ->assertJsonMissing(['password']);
+            ->assertJsonMissing(['password'])
+            ->assertJsonMissing(['token']);
+
+        // Xác minh OTP
+        $otpCode = null;
+        Mail::assertQueued(RegistrationOtpMail::class, function (RegistrationOtpMail $mail) use (&$otpCode) {
+            $otpCode = $mail->otpCode;
+            return true;
+        });
+
+        $verifyResponse = $this->postJson('/api/auth/register/verify', [
+            'email' => 'nopass@example.com',
+            'code'  => $otpCode,
+        ]);
+        $verifyResponse->assertStatus(200)
+            ->assertJsonMissing(['password'])
+            ->assertJsonMissing(['verification_code_hash']);
 
         // B. Login
         $loginResponse = $this->postJson('/api/auth/login', [
@@ -490,7 +514,8 @@ class AuthApiTest extends TestCase
             'password' => 'SecretPassword123!',
         ]);
         $loginResponse->assertStatus(200)
-            ->assertJsonMissing(['password']);
+            ->assertJsonMissing(['password'])
+            ->assertJsonMissing(['verification_code_hash']);
 
         $token = $loginResponse->json('token');
 
@@ -498,6 +523,7 @@ class AuthApiTest extends TestCase
         $meResponse = $this->withHeader('Authorization', 'Bearer ' . $token)
             ->getJson('/api/auth/me');
         $meResponse->assertStatus(200)
-            ->assertJsonMissing(['password']);
+            ->assertJsonMissing(['password'])
+            ->assertJsonMissing(['verification_code_hash']);
     }
 }

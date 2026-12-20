@@ -4,21 +4,24 @@ import type {
   AuthResult,
   LoginPayload,
   RegisterPayload,
+  RegisterResponse,
+  ResendRegistrationOtpResponse,
   UpdatePasswordPayload,
   UpdateProfilePayload,
   User,
+  VerifyRegistrationOtpPayload,
 } from '@/types/auth'
 import { mapApiUserToUser } from './mappers'
 
 export const authService = {
   /**
-   * Đăng ký tài khoản khách hàng mới
+   * Đăng ký tài khoản khách hàng mới (gửi OTP, chưa cấp token)
    */
   async register(
     payload: RegisterPayload,
     signal?: AbortSignal,
-  ): Promise<AuthResult> {
-    const response = await apiClient.post<ApiAuthResponse>(
+  ): Promise<RegisterResponse> {
+    const response = await apiClient.post<RegisterResponse>(
       '/auth/register',
       {
         full_name: payload.fullName,
@@ -30,6 +33,25 @@ export const authService = {
       { signal },
     )
 
+    return response.data
+  },
+
+  /**
+   * Xác minh mã OTP đăng ký để kích hoạt email và nhận Sanctum token
+   */
+  async verifyRegistrationOtp(
+    payload: VerifyRegistrationOtpPayload,
+    signal?: AbortSignal,
+  ): Promise<AuthResult> {
+    const response = await apiClient.post<ApiAuthResponse>(
+      '/auth/register/verify',
+      {
+        email: payload.email,
+        code: payload.code,
+      },
+      { signal },
+    )
+
     const { user, token } = response.data
     localStorage.setItem('mode_studio_token', token)
 
@@ -37,6 +59,22 @@ export const authService = {
       user: mapApiUserToUser(user),
       token,
     }
+  },
+
+  /**
+   * Gửi lại mã OTP xác thực đăng ký
+   */
+  async resendRegistrationOtp(
+    email: string,
+    signal?: AbortSignal,
+  ): Promise<ResendRegistrationOtpResponse> {
+    const response = await apiClient.post<ResendRegistrationOtpResponse>(
+      '/auth/register/resend',
+      { email },
+      { signal },
+    )
+
+    return response.data
   },
 
   /**

@@ -36,6 +36,8 @@ Route::get('/health', function (): JsonResponse {
 // Authentication API (Personal Access Token, Bearer header)
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('/register/verify', [AuthController::class, 'verifyRegistrationOtp'])->middleware('throttle:register-verify');
+    Route::post('/register/resend', [AuthController::class, 'resendRegistrationOtp'])->middleware('throttle:register-resend');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');

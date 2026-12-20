@@ -41,6 +41,28 @@ class AppServiceProvider extends ServiceProvider
             });
         });
 
+        // Rate limiter cho xác minh OTP đăng ký: 5 lần/phút theo email + IP
+        RateLimiter::for('register-verify', function (Request $request) {
+            $rawEmail = $request->input('email', '');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            return Limit::perMinute(5)->by($email . '|' . $request->ip())->response(function (Request $request, array $headers) {
+                return response()->json([
+                    'message' => 'Bạn đã nhập mã xác thực quá nhiều lần. Vui lòng thử lại sau 1 phút.',
+                ], 429, $headers);
+            });
+        });
+
+        // Rate limiter cho gửi lại OTP: 5 lần/phút theo email + IP
+        RateLimiter::for('register-resend', function (Request $request) {
+            $rawEmail = $request->input('email', '');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            return Limit::perMinute(5)->by($email . '|' . $request->ip())->response(function (Request $request, array $headers) {
+                return response()->json([
+                    'message' => 'Bạn đã yêu cầu gửi lại mã quá nhiều lần. Vui lòng thử lại sau 1 phút.',
+                ], 429, $headers);
+            });
+        });
+
         // Rate limiter cho báo giá giỏ hàng khách (quote): cấu hình từ shop.cart.quote_throttle (mặc định 60/phút theo IP)
         RateLimiter::for('cart-quote', function (Request $request) {
             $maxAttempts = (int) config('shop.cart.quote_throttle', 60);

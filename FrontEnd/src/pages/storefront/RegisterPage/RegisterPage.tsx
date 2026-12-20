@@ -22,18 +22,30 @@ export const RegisterPage = () => {
   const isAuthInitialized = useAppSelector(selectIsAuthInitialized)
 
   // Lưu và chuyển tiếp target redirect
-  const fromState = (
-    location.state as { from?: { pathname: string; search?: string } } | undefined
-  )?.from
+  const locationState = location.state as
+    | { from?: { pathname: string; search?: string }; verifyEmail?: string }
+    | undefined
+  const fromState = locationState?.from
   const redirectTarget = fromState
     ? `${fromState.pathname}${fromState.search || ''}`
     : '/'
 
+  const [step, setStep] = useState<'register' | 'verify'>(
+    locationState?.verifyEmail ? 'verify' : 'register',
+  )
   const [fullName, setFullName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(locationState?.verifyEmail || '')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
+  const [verificationEmail, setVerificationEmail] = useState(
+    locationState?.verifyEmail || '',
+  )
+  const [otpCode, setOtpCode] = useState('')
+  const [otpError, setOtpError] = useState<string | undefined>(undefined)
+  const [successNotice, setSuccessNotice] = useState<string | null>(null)
+  const [resendCountdown, setResendCountdown] = useState<number>(0)
+  const [isResending, setIsResending] = useState(false)
 
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string
@@ -70,6 +82,17 @@ export const RegisterPage = () => {
 
     return () => clearInterval(timer)
   }, [retryCountdown])
+
+  // Countdown timer cho nút gửi lại OTP (60 giây)
+  useEffect(() => {
+    if (resendCountdown <= 0) return
+
+    const timer = setInterval(() => {
+      setResendCountdown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [resendCountdown])
 
   const validateForm = () => {
     const errors: {
@@ -126,8 +149,12 @@ export const RegisterPage = () => {
         password,
         passwordConfirmation,
       })
-      dispatch(setUser(result.user))
-      navigate(redirectTarget, { replace: true })
+      setVerificationEmail(result.email || email.trim())
+      setOtpCode('')
+      setOtpError(undefined)
+      setResendCountdown(result.resend_available_in ?? 60)
+      setSuccessNotice(result.message)
+      setStep('verify')
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response) {
         const { status, data } = err.response
@@ -185,6 +212,107 @@ export const RegisterPage = () => {
     }
   }
 
+  const handleVerifyOtp = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setGeneralError(null)
+    setSuccessNotice(null)
+    setOtpError(undefined)
+
+    const cleanedCode = otpCode.trim()
+    if (!/^\d{6}$/.test(cleanedCode)) {
+      setOtpError('Mã OTP phải gồm đúng 6 chữ số.')
+      return
+    }
+
+    setIsSubmitting(true)
+
+    try {
+      const result = await authService.verifyRegistrationOtp({
+        email: verificationEmail.trim(),
+        code: cleanedCode,
+      })
+      dispatch(setUser(result.user))
+      navigate(redirectTarget, { replace: true })
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response) {
+        const { status, data } = err.response
+        const message = (data as { message?: string })?.message
+
+        if (status === 422) {
+          const valErrors = (data as ApiValidationErrorResponse).errors || {}
+          if (valErrors.code?.[0]) {
+            setOtpError(valErrors.code[0])
+          }
+          setGeneralError(message || 'Mã OTP không hợp lệ hoặc đã hết hạn.')
+        } else if (status === 429) {
+          const retryHeader = err.response.headers?.['retry-after']
+          const parsed = retryHeader ? parseInt(String(retryHeader), 10) : 60
+          const seconds = Number.isFinite(parsed) && parsed > 0 ? parsed : 60
+          setRetryCountdown(seconds)
+          setGeneralError(
+            message ||
+              `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${seconds} giây.`,
+          )
+        } else {
+          setGeneralError(
+            message || 'Xác thực OTP thất bại. Vui lòng thử lại.',
+          )
+        }
+      } else {
+        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleResendOtp = async () => {
+    if (resendCountdown > 0 || isResending || !verificationEmail.trim()) {
+      return
+    }
+
+    setGeneralError(null)
+    setSuccessNotice(null)
+    setOtpError(undefined)
+    setIsResending(true)
+
+    try {
+      const result = await authService.resendRegistrationOtp(
+        verificationEmail.trim(),
+      )
+      setOtpCode('')
+      setResendCountdown(result.resend_available_in ?? 60)
+      setSuccessNotice(
+        result.message || 'Mã OTP mới đã được gửi đến email của bạn.',
+      )
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response) {
+        const { status, data } = err.response
+        const message = (data as { message?: string })?.message
+
+        if (status === 429) {
+          const retryAfter =
+            (data as { retry_after?: number })?.retry_after ??
+            parseInt(String(err.response.headers?.['retry-after'] || '60'), 10)
+          const seconds =
+            Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60
+          setResendCountdown(seconds)
+          setGeneralError(
+            message || `Vui lòng đợi ${seconds} giây trước khi gửi lại mã.`,
+          )
+        } else {
+          setGeneralError(
+            message || 'Không thể gửi lại mã OTP. Vui lòng thử lại sau.',
+          )
+        }
+      } else {
+        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+      }
+    } finally {
+      setIsResending(false)
+    }
+  }
+
   const isButtonDisabled =
     isSubmitting || (retryCountdown !== null && retryCountdown > 0)
 
@@ -214,7 +342,16 @@ export const RegisterPage = () => {
       </div>
 
       {/* 2. Tiêu đề form */}
-      <h1 className={styles.tagline}>ĐĂNG KÝ</h1>
+      <h1 className={styles.tagline}>
+        {step === 'verify' ? 'XÁC THỰC EMAIL' : 'ĐĂNG KÝ'}
+      </h1>
+
+      {/* Thông báo thành công */}
+      {successNotice && !generalError && (
+        <div className={styles.successAlert} role="status">
+          <span>{successNotice}</span>
+        </div>
+      )}
 
       {/* 3. Cảnh báo lỗi chung */}
       {generalError && (
@@ -224,8 +361,78 @@ export const RegisterPage = () => {
         </div>
       )}
 
-      {/* 4. Form đăng ký 5 trường với Floating Label */}
-      <form onSubmit={handleSubmit} className={styles.form} noValidate>
+      {step === 'verify' ? (
+        <form onSubmit={handleVerifyOtp} className={styles.form} noValidate>
+          <p className={styles.otpDescription}>
+            Chúng tôi đã gửi mã xác thực gồm 6 chữ số đến{' '}
+            <strong>{verificationEmail}</strong>. Mã có hiệu lực trong vòng 10
+            phút.
+          </p>
+
+          <FloatingInput
+            id="register-otp-code"
+            type="text"
+            inputMode="numeric"
+            label="Mã OTP (6 chữ số)"
+            value={otpCode}
+            onChange={(e) => {
+              const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6)
+              setOtpCode(digitsOnly)
+              if (otpError) setOtpError(undefined)
+            }}
+            errorMessage={otpError}
+            autoComplete="one-time-code"
+            autoFocus
+            fullWidth
+            disabled={isSubmitting}
+          />
+
+          <div className={styles.otpActions}>
+            <button
+              type="button"
+              className={styles.textActionBtn}
+              onClick={handleResendOtp}
+              disabled={resendCountdown > 0 || isResending}
+            >
+              {resendCountdown > 0
+                ? `Gửi lại mã (${resendCountdown}s)`
+                : isResending
+                  ? 'Đang gửi lại...'
+                  : 'Gửi lại mã OTP'}
+            </button>
+
+            <button
+              type="button"
+              className={styles.textActionBtn}
+              onClick={() => {
+                setStep('register')
+                setGeneralError(null)
+                setSuccessNotice(null)
+                setOtpError(undefined)
+              }}
+              disabled={isSubmitting}
+            >
+              Quay lại đăng ký
+            </button>
+          </div>
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            fullWidth
+            isLoading={isSubmitting}
+            disabled={isButtonDisabled}
+            className={styles.submitBtn}
+          >
+            {retryCountdown !== null && retryCountdown > 0
+              ? `Thử lại sau (${retryCountdown}s)`
+              : 'XÁC NHẬN OTP'}
+          </Button>
+        </form>
+      ) : (
+        /* 4. Form đăng ký 5 trường với Floating Label */
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
         {/* Trường 1: Họ và tên */}
         <FloatingInput
           id="register-fullname"
@@ -334,7 +541,8 @@ export const RegisterPage = () => {
             ? `Thử lại sau (${retryCountdown}s)`
             : 'ĐĂNG KÝ THÀNH VIÊN'}
         </Button>
-      </form>
+        </form>
+      )}
 
       {/* 5. Chuyển đổi sang đăng nhập (Đã bỏ dòng chữ Trở về trang chủ) */}
       <div className={styles.footerActions}>

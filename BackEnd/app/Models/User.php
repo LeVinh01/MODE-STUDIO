@@ -25,14 +25,21 @@ class User extends Authenticatable
         'lock_reason',
     ];
 
-    protected $hidden = ['password'];
+    protected $hidden = [
+        'password',
+        'verification_code_hash',
+        'verification_code_sent_at',
+        'verification_code_expires_at',
+    ];
 
     protected $casts = [
-        'status'            => UserStatus::class,
-        'email_verified_at' => 'datetime',
-        'last_login_at'     => 'datetime',
-        'locked_at'         => 'datetime',
-        'password'          => 'hashed',
+        'status'                       => UserStatus::class,
+        'email_verified_at'            => 'datetime',
+        'last_login_at'                => 'datetime',
+        'locked_at'                    => 'datetime',
+        'verification_code_sent_at'    => 'datetime',
+        'verification_code_expires_at' => 'datetime',
+        'password'                     => 'hashed',
     ];
 
     public function role(): BelongsTo

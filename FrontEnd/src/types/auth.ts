@@ -47,6 +47,25 @@ export interface RegisterPayload {
   passwordConfirmation: string
 }
 
+export interface RegisterResponse {
+  message: string
+  requires_verification: boolean
+  email: string
+  expires_in: number
+  resend_available_in: number
+}
+
+export interface VerifyRegistrationOtpPayload {
+  email: string
+  code: string
+}
+
+export interface ResendRegistrationOtpResponse {
+  message: string
+  expires_in?: number
+  resend_available_in?: number
+}
+
 export interface LoginPayload {
   email: string
   password: string

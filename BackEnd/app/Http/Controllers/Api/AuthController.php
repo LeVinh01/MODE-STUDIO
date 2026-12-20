@@ -7,46 +7,242 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Http\Requests\ResendRegistrationOtpRequest;
 use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\UpdatePasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
+use App\Http\Requests\VerifyRegistrationOtpRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\PasswordResetMailService;
+use App\Services\RegistrationOtpMailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 
 class AuthController extends Controller
 {
+    private const OTP_EXPIRES_MINUTES = 10;
+    private const OTP_RESEND_COOLDOWN_SECONDS = 60;
+    private const OTP_MAX_ATTEMPTS = 5;
+
     /**
-     * Đăng ký tài khoản khách hàng mới
+     * Đăng ký tài khoản khách hàng mới và gửi mã OTP xác thực email
      */
-    public function register(RegisterRequest $request): JsonResponse
+    public function register(RegisterRequest $request, RegistrationOtpMailService $otpMailService): JsonResponse
     {
         $validated = $request->validated();
 
         $customerRole = Role::where('name', 'customer')->firstOrFail();
 
-        $user = User::create([
-            'full_name' => $validated['full_name'],
-            'email'     => $validated['email'],
-            'phone'     => $validated['phone'] ?? null,
-            'password'  => $validated['password'],
-            'role_id'   => $customerRole->id,
-            'status'    => UserStatus::Active,
-        ]);
+        $otpCode = $this->generateOtpCode();
+        $now = now();
 
-        $user->setRelation('role', $customerRole);
+        $user = DB::transaction(function () use ($validated, $customerRole, $otpCode, $now): User {
+            $user = User::create([
+                'full_name'         => $validated['full_name'],
+                'email'             => $validated['email'],
+                'phone'             => $validated['phone'] ?? null,
+                'password'          => $validated['password'],
+                'role_id'           => $customerRole->id,
+                'status'            => UserStatus::Active,
+                'email_verified_at' => null,
+            ]);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+            $user->forceFill([
+                'verification_code_hash'       => Hash::make($otpCode),
+                'verification_code_sent_at'    => $now,
+                'verification_code_expires_at' => $now->copy()->addMinutes(self::OTP_EXPIRES_MINUTES),
+            ])->save();
+
+            return $user;
+        });
+
+        Cache::forget($this->otpAttemptsCacheKey($user->id));
+
+        $otpMailService->sendRegistrationOtp($user, $otpCode, self::OTP_EXPIRES_MINUTES);
 
         return response()->json([
-            'user'  => new UserResource($user),
-            'token' => $token,
+            'message'               => 'Đăng ký thành công. Vui lòng nhập mã OTP gồm 6 chữ số đã được gửi đến email của bạn.',
+            'requires_verification' => true,
+            'email'                 => $user->email,
+            'expires_in'            => self::OTP_EXPIRES_MINUTES * 60,
+            'resend_available_in'   => self::OTP_RESEND_COOLDOWN_SECONDS,
         ], 201);
+    }
+
+    /**
+     * Xác minh mã OTP đăng ký, kích hoạt email và cấp Sanctum token
+     * POST /api/auth/register/verify
+     */
+    public function verifyRegistrationOtp(VerifyRegistrationOtpRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $email = $validated['email'];
+        $code = $validated['code'];
+
+        return DB::transaction(function () use ($email, $code): JsonResponse {
+            $user = User::with('role')->where('email', $email)->lockForUpdate()->first();
+
+            if (!$user) {
+                return response()->json([
+                    'message' => 'Mã OTP không hợp lệ hoặc đã hết hạn.',
+                    'code'    => 'OTP_INVALID',
+                ], 422);
+            }
+
+            $userStatus = $user->status instanceof UserStatus ? $user->status->value : (string) $user->status;
+            if ($userStatus === 'locked') {
+                return response()->json([
+                    'message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+                ], 403);
+            }
+
+            if ($user->email_verified_at !== null) {
+                return response()->json([
+                    'message' => 'Email này đã được xác thực. Vui lòng đăng nhập.',
+                    'code'    => 'EMAIL_ALREADY_VERIFIED',
+                ], 422);
+            }
+
+            $attemptsKey = $this->otpAttemptsCacheKey($user->id);
+
+            if (!$user->verification_code_hash || !$user->verification_code_expires_at) {
+                return response()->json([
+                    'message' => 'Mã OTP không tồn tại hoặc đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.',
+                    'code'    => 'OTP_INVALID',
+                ], 422);
+            }
+
+            if ($user->verification_code_expires_at->isPast()) {
+                $user->forceFill([
+                    'verification_code_hash'       => null,
+                    'verification_code_sent_at'    => null,
+                    'verification_code_expires_at' => null,
+                ])->save();
+                Cache::forget($attemptsKey);
+
+                return response()->json([
+                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+                    'code'    => 'OTP_EXPIRED',
+                ], 422);
+            }
+
+            if (!Hash::check($code, $user->verification_code_hash)) {
+                $attempts = (int) Cache::get($attemptsKey, 0) + 1;
+
+                if ($attempts >= self::OTP_MAX_ATTEMPTS) {
+                    $user->forceFill([
+                        'verification_code_hash'       => null,
+                        'verification_code_sent_at'    => null,
+                        'verification_code_expires_at' => null,
+                    ])->save();
+                    Cache::forget($attemptsKey);
+
+                    return response()->json([
+                        'message' => 'Bạn đã nhập sai mã OTP quá 5 lần. Mã hiện tại đã bị vô hiệu hóa, vui lòng yêu cầu gửi lại mã mới.',
+                        'code'    => 'OTP_MAX_ATTEMPTS',
+                    ], 422);
+                }
+
+                Cache::put($attemptsKey, $attempts, $user->verification_code_expires_at);
+                $remaining = self::OTP_MAX_ATTEMPTS - $attempts;
+
+                return response()->json([
+                    'message'            => "Mã OTP không chính xác. Bạn còn {$remaining} lần thử.",
+                    'code'               => 'OTP_INVALID',
+                    'remaining_attempts' => $remaining,
+                ], 422);
+            }
+
+            $user->forceFill([
+                'email_verified_at'            => now(),
+                'verification_code_hash'       => null,
+                'verification_code_sent_at'    => null,
+                'verification_code_expires_at' => null,
+                'last_login_at'                => now(),
+            ])->save();
+
+            Cache::forget($attemptsKey);
+
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            return response()->json([
+                'message' => 'Xác thực email thành công.',
+                'user'    => new UserResource($user),
+                'token'   => $token,
+            ], 200);
+        });
+    }
+
+    /**
+     * Gửi lại mã OTP xác thực đăng ký (cooldown 60 giây)
+     * POST /api/auth/register/resend
+     */
+    public function resendRegistrationOtp(ResendRegistrationOtpRequest $request, RegistrationOtpMailService $otpMailService): JsonResponse
+    {
+        $email = $request->validated('email');
+
+        $genericResponse = response()->json([
+            'message'             => 'Nếu email chưa được xác thực tồn tại trong hệ thống, chúng tôi đã gửi lại mã OTP.',
+            'resend_available_in' => self::OTP_RESEND_COOLDOWN_SECONDS,
+        ], 200);
+
+        $user = User::where('email', $email)->first();
+
+        if (!$user || $user->email_verified_at !== null) {
+            return $genericResponse;
+        }
+
+        $userStatus = $user->status instanceof UserStatus ? $user->status->value : (string) $user->status;
+        if ($userStatus === 'locked') {
+            return $genericResponse;
+        }
+
+        $now = now();
+        if ($user->verification_code_sent_at !== null) {
+            $elapsed = (int) $user->verification_code_sent_at->diffInSeconds($now, false);
+            if ($elapsed >= 0 && $elapsed < self::OTP_RESEND_COOLDOWN_SECONDS) {
+                $retryAfter = self::OTP_RESEND_COOLDOWN_SECONDS - $elapsed;
+
+                return response()->json([
+                    'message'     => "Vui lòng đợi {$retryAfter} giây trước khi yêu cầu gửi lại mã OTP.",
+                    'retry_after' => $retryAfter,
+                ], 429, ['Retry-After' => (string) $retryAfter]);
+            }
+        }
+
+        $otpCode = $this->generateOtpCode();
+
+        $user->forceFill([
+            'verification_code_hash'       => Hash::make($otpCode),
+            'verification_code_sent_at'    => $now,
+            'verification_code_expires_at' => $now->copy()->addMinutes(self::OTP_EXPIRES_MINUTES),
+        ])->save();
+
+        Cache::forget($this->otpAttemptsCacheKey($user->id));
+
+        $otpMailService->sendRegistrationOtp($user, $otpCode, self::OTP_EXPIRES_MINUTES);
+
+        return response()->json([
+            'message'             => 'Mã OTP mới đã được gửi đến email của bạn.',
+            'expires_in'          => self::OTP_EXPIRES_MINUTES * 60,
+            'resend_available_in' => self::OTP_RESEND_COOLDOWN_SECONDS,
+        ], 200);
+    }
+
+    private function generateOtpCode(): string
+    {
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
+    private function otpAttemptsCacheKey(int $userId): string
+    {
+        return "registration_otp_attempts:{$userId}";
     }
 
     /**
@@ -82,7 +278,13 @@ class AuthController extends Controller
                 'message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
             ], 403);
         }
-
+        // Từ chối đăng nhập nếu email chưa được xác thực
+        if (!$user->email_verified_at) {
+            return response()->json([
+                'message' => 'Email chưa được xác thực. Vui lòng nhập mã OTP đã gửi đến email.',
+                'code'    => 'EMAIL_NOT_VERIFIED',
+            ], 403);
+        }
         // Cập nhật thời điểm đăng nhập gần nhất
         $user->update(['last_login_at' => now()]);
 

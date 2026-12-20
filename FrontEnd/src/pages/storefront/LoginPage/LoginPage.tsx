@@ -36,6 +36,7 @@ export const LoginPage = () => {
     password?: string
   }>({})
   const [generalError, setGeneralError] = useState<string | null>(null)
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [retryCountdown, setRetryCountdown] = useState<number | null>(null)
   const [logoError, setLogoError] = useState(false)
@@ -87,6 +88,7 @@ export const LoginPage = () => {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setGeneralError(null)
+    setUnverifiedEmail(null)
 
     if (retryCountdown !== null && retryCountdown > 0) {
       return
@@ -140,10 +142,19 @@ export const LoginPage = () => {
               'Thông tin đăng nhập không chính xác.',
           )
         } else if (status === 403) {
-          setGeneralError(
-            (data as { message?: string })?.message ||
-              'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
-          )
+          const errorCode = (data as { code?: string })?.code
+          if (errorCode === 'EMAIL_NOT_VERIFIED') {
+            setUnverifiedEmail(email.trim())
+            setGeneralError(
+              (data as { message?: string })?.message ||
+                'Email chưa được xác thực. Vui lòng nhập mã OTP đã gửi đến email.',
+            )
+          } else {
+            setGeneralError(
+              (data as { message?: string })?.message ||
+                'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+            )
+          }
         } else {
           setGeneralError(
             (data as { message?: string })?.message ||
@@ -200,7 +211,21 @@ export const LoginPage = () => {
       {generalError && (
         <div className={styles.errorAlert} role="alert" aria-live="polite">
           <span className={styles.errorDot} aria-hidden="true" />
-          <span>{generalError}</span>
+          <span>
+            {generalError}
+            {unverifiedEmail && (
+              <>
+                {' '}
+                <Link
+                  to="/register"
+                  state={{ verifyEmail: unverifiedEmail, from: fromState }}
+                  className={styles.switchLink}
+                >
+                  Xác thực ngay
+                </Link>
+              </>
+            )}
+          </span>
         </div>
       )}
 
