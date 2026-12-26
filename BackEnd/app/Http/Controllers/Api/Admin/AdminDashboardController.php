@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminDashboardFilterRequest;
-use App\Http\Requests\Admin\AdminDashboardItemPerformanceRequest;
 use App\Http\Requests\Admin\AdminDashboardUnifiedRequest;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -75,41 +74,12 @@ class AdminDashboardController extends Controller
      * Phân tích hiệu suất bán hàng theo SKU.
      * GET /api/admin/dashboard/sku-analytics
      */
-    public function skuAnalytics( AdminDashboardUnifiedRequest $request, DashboardMetricsService $metricsService): JsonResponse
-    {
-        $dateRanges = $metricsService->resolveDateRanges(
-            (string) $request->input('range', '30d'),
-            $request->input('from'),
-            $request->input('to')
-        );
-
-        return response()->json([
-            'data' => $metricsService->getSkuAnalytics(
-                $dateRanges['current']
-            ),
-        ], 200);
-    }
 
     /**
      * Hiệu suất theo mặt hàng (Product / Category Performance)
      * GET /api/admin/dashboard/item-performance
      */
-    public function itemPerformance(AdminDashboardItemPerformanceRequest $request, DashboardMetricsService $metricsService): JsonResponse
-    {
-        $targetType = (string) $request->input('target_type');
-        $targetId = (int) $request->input('target_id');
-        $rangeKey = (string) $request->input('range', '30d');
-        $from = $request->input('from');
-        $to = $request->input('to');
-        $granularity = $request->input('granularity');
-
-        $dateRanges = $metricsService->resolveDateRanges($rangeKey, $from, $to);
-        $data = $metricsService->getItemPerformance($targetType, $targetId, $dateRanges, $granularity);
-
-        return response()->json([
-            'data' => $data,
-        ], 200);
-    }
+   
     /**
      * Tổng quan chỉ số KPI và phân bổ trạng thái đơn hàng
      * GET /api/admin/dashboard/summary

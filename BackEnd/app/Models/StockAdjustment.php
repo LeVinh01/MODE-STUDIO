@@ -6,7 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockAdjustment extends Model
-{
+{ 
+    public const UPDATED_AT = null;
     protected $fillable = [
         'variant_id',
         'quantity_before',

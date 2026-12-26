@@ -13,7 +13,6 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\RecentlyViewedProduct;
 use App\Models\Role;
 use App\Models\Size;
 use App\Models\User;
@@ -24,7 +23,6 @@ use Database\Seeders\ColorSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\SizeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class CartRecommendationsTest extends TestCase
@@ -341,119 +339,8 @@ class CartRecommendationsTest extends TestCase
     }
 
     // =====================================================
-    // 3. RECENTLY VIEWED & GUEST-TO-AUTH MERGE
+    // 3. PRODUCT BY IDS (LOCAL RECENTLY VIEWED)
     // =====================================================
-
-    public function test_recently_viewed_enforces_max_20_dedupe_isolation_and_out_of_stock_visibility(): void
-    {
-        $userA = $this->createCustomer('usera@example.com');
-        $userB = $this->createCustomer('userb@example.com');
-
-        // Unauthenticated -> 401
-        $this->getJson('/api/recently-viewed')->assertStatus(401);
-
-        $products = [];
-        for ($i = 1; $i <= 21; $i++) {
-            $products[$i] = $this->createProduct(['name' => "Viewed {$i}"]);
-        }
-
-        // Out-of-stock product (stock=0) and inactive-variant product must still appear with in_stock=false
-        $outOfStock = $this->createProduct(['name' => 'OOS Product'], stock: 0);
-        $inactiveVariant = $this->createProduct(['name' => 'Inactive Variant'], stock: 10, variantActive: false);
-
-        Sanctum::actingAs($userA);
-
-        for ($i = 1; $i <= 21; $i++) {
-            RecentlyViewedProduct::create([
-                'user_id'    => $userA->id,
-                'product_id' => $products[$i]->id,
-                'viewed_at'  => now()->subMinutes(30 - $i),
-            ]);
-        }
-
-        // Recording product 1 again via POST moves it to top and trims to 20
-        $this->postJson('/api/recently-viewed', ['product_id' => $products[1]->id])->assertStatus(200);
-        $this->postJson('/api/recently-viewed', ['product_id' => $outOfStock->id])->assertStatus(200);
-        $this->postJson('/api/recently-viewed', ['product_id' => $inactiveVariant->id])->assertStatus(200);
-
-        $this->assertSame(20, RecentlyViewedProduct::where('user_id', $userA->id)->count());
-
-        $resA = $this->getJson('/api/recently-viewed?limit=5');
-        $resA->assertStatus(200);
-        $dataA = collect($resA->json('data'));
-        $this->assertSame($inactiveVariant->id, $dataA[0]['id']);
-        $this->assertFalse($dataA[0]['in_stock']);
-        $this->assertSame($outOfStock->id, $dataA[1]['id']);
-        $this->assertFalse($dataA[1]['in_stock']);
-        $this->assertSame($products[1]->id, $dataA[2]['id']);
-        $this->assertTrue($dataA[2]['in_stock']);
-
-        // User B must NOT see User A's history
-        Sanctum::actingAs($userB);
-        $this->getJson('/api/recently-viewed')
-            ->assertStatus(200)
-            ->assertExactJson(['data' => []]);
-    }
-
-    public function test_guest_to_auth_merge_clamps_future_timestamps_uses_max_and_is_idempotent(): void
-    {
-        $user = $this->createCustomer('merge@example.com');
-        $p1 = $this->createProduct(['name' => 'Existing Newer']);
-        $p2 = $this->createProduct(['name' => 'Existing Older']);
-        $p3 = $this->createProduct(['name' => 'Guest Future Clamped']);
-
-        $existingNewerAt = now()->subMinutes(5)->utc();
-        $existingOlderAt = now()->subHours(5)->utc();
-
-        RecentlyViewedProduct::create([
-            'user_id'    => $user->id,
-            'product_id' => $p1->id,
-            'viewed_at'  => $existingNewerAt,
-        ]);
-        RecentlyViewedProduct::create([
-            'user_id'    => $user->id,
-            'product_id' => $p2->id,
-            'viewed_at'  => $existingOlderAt,
-        ]);
-
-        Sanctum::actingAs($user);
-
-        $payload = [
-            'limit' => 8,
-            'items' => [
-                // Incoming older than existing -> existing wins (MAX)
-                ['product_id' => $p1->id, 'viewed_at' => now()->subHours(2)->toISOString()],
-                // Duplicate incoming product_id -> latest valid wins
-                ['product_id' => $p2->id, 'viewed_at' => now()->subHours(4)->toISOString()],
-                ['product_id' => $p2->id, 'viewed_at' => now()->subMinutes(10)->toISOString()],
-                // Future timestamp -> clamped to <= now()
-                ['product_id' => $p3->id, 'viewed_at' => now()->addDays(10)->toISOString()],
-            ],
-        ];
-
-        $res1 = $this->postJson('/api/recently-viewed/merge', $payload);
-        $res1->assertStatus(200);
-
-        // Idempotent second call
-        $res2 = $this->postJson('/api/recently-viewed/merge', $payload);
-        $res2->assertStatus(200);
-
-        $this->assertSame(3, RecentlyViewedProduct::where('user_id', $user->id)->count());
-
-        $p3Row = RecentlyViewedProduct::where('user_id', $user->id)->where('product_id', $p3->id)->firstOrFail();
-        $this->assertLessThanOrEqual(now()->addSeconds(2)->timestamp, $p3Row->viewed_at->timestamp);
-
-        $p1Row = RecentlyViewedProduct::where('user_id', $user->id)->where('product_id', $p1->id)->firstOrFail();
-        $this->assertSame($existingNewerAt->timestamp, $p1Row->viewed_at->timestamp);
-
-        $p2Row = RecentlyViewedProduct::where('user_id', $user->id)->where('product_id', $p2->id)->firstOrFail();
-        $this->assertGreaterThan($existingOlderAt->timestamp, $p2Row->viewed_at->timestamp);
-
-        // Invalid timestamp format -> 422
-        $this->postJson('/api/recently-viewed/merge', [
-            'items' => [['product_id' => $p1->id, 'viewed_at' => 'not-a-date']],
-        ])->assertStatus(422);
-    }
 
     public function test_guest_by_ids_preserves_order_and_hides_inactive_deleted_or_hidden_category(): void
     {

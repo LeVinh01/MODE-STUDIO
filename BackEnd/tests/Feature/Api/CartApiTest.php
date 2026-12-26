@@ -5,7 +5,9 @@ namespace Tests\Feature\Api;
 use App\Enums\ProductStatus;
 use App\Enums\UserStatus;
 use App\Models\CartItem;
+use App\Models\Color;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\User;
@@ -504,5 +506,138 @@ class CartApiTest extends TestCase
         $this->assertFalse($item['is_purchasable']);
         $this->assertEquals('Sản phẩm đã ngừng kinh doanh', $item['unpurchasable_reason']);
         $this->assertEquals($product->name, $item['product']['name']);
+    }
+
+    public function test_variant_image_returns_exact_color_image_when_available(): void
+    {
+        $user = $this->createCustomer();
+        $variant = $this->getActiveVariant(5);
+        $product = $variant->product;
+        $otherColor = Color::where('id', '!=', $variant->color_id)->firstOrFail();
+
+        $product->images()->delete();
+
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => null,
+            'image_url'  => 'https://example.com/shared.jpg',
+            'alt_text'   => 'Shared Image',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $otherColor->id,
+            'image_url'  => 'https://example.com/other-color.jpg',
+            'alt_text'   => 'Other Color Image',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $variant->color_id,
+            'image_url'  => 'https://example.com/selected-color.jpg',
+            'alt_text'   => 'Selected Color Image',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+
+        CartItem::create([
+            'user_id'    => $user->id,
+            'variant_id' => $variant->id,
+            'quantity'   => 1,
+        ]);
+
+        $authRes = $this->actingAs($user, 'sanctum')->getJson('/api/cart');
+        $authRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image.url', 'https://example.com/selected-color.jpg')
+            ->assertJsonPath('items.0.variant.image.alt_text', 'Selected Color Image');
+
+        $quoteRes = $this->postJson('/api/cart/quote', [
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ]);
+        $quoteRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image.url', 'https://example.com/selected-color.jpg')
+            ->assertJsonPath('items.0.variant.image.alt_text', 'Selected Color Image');
+    }
+
+    public function test_variant_image_falls_back_to_shared_image_when_color_has_no_dedicated_image(): void
+    {
+        $user = $this->createCustomer();
+        $variant = $this->getActiveVariant(5);
+        $product = $variant->product;
+        $otherColor = Color::where('id', '!=', $variant->color_id)->firstOrFail();
+
+        $product->images()->delete();
+
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => null,
+            'image_url'  => 'https://example.com/shared-fallback.jpg',
+            'alt_text'   => 'Shared Fallback',
+            'is_main'    => false,
+            'sort_order' => 1,
+        ]);
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $otherColor->id,
+            'image_url'  => 'https://example.com/other-color.jpg',
+            'alt_text'   => 'Other Color Image',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+
+        CartItem::create([
+            'user_id'    => $user->id,
+            'variant_id' => $variant->id,
+            'quantity'   => 1,
+        ]);
+
+        $authRes = $this->actingAs($user, 'sanctum')->getJson('/api/cart');
+        $authRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image.url', 'https://example.com/shared-fallback.jpg')
+            ->assertJsonPath('items.0.variant.image.alt_text', 'Shared Fallback');
+
+        $quoteRes = $this->postJson('/api/cart/quote', [
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ]);
+        $quoteRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image.url', 'https://example.com/shared-fallback.jpg')
+            ->assertJsonPath('items.0.variant.image.alt_text', 'Shared Fallback');
+    }
+
+    public function test_variant_image_is_null_when_only_other_color_image_exists(): void
+    {
+        $user = $this->createCustomer();
+        $variant = $this->getActiveVariant(5);
+        $product = $variant->product;
+        $otherColor = Color::where('id', '!=', $variant->color_id)->firstOrFail();
+
+        $product->images()->delete();
+
+        ProductImage::create([
+            'product_id' => $product->id,
+            'color_id'   => $otherColor->id,
+            'image_url'  => 'https://example.com/other-color-only.jpg',
+            'alt_text'   => 'Other Color Only',
+            'is_main'    => true,
+            'sort_order' => 0,
+        ]);
+
+        CartItem::create([
+            'user_id'    => $user->id,
+            'variant_id' => $variant->id,
+            'quantity'   => 1,
+        ]);
+
+        $authRes = $this->actingAs($user, 'sanctum')->getJson('/api/cart');
+        $authRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image', null);
+
+        $quoteRes = $this->postJson('/api/cart/quote', [
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ]);
+        $quoteRes->assertStatus(200)
+            ->assertJsonPath('items.0.variant.image', null);
     }
 }

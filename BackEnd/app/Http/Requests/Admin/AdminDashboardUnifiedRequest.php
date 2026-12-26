@@ -25,7 +25,7 @@ class AdminDashboardUnifiedRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'range' => ['nullable', 'string', 'in:7d,30d,90d,this_month,this_quarter,this_year,custom'],
+            'range' => ['nullable', 'string', 'in:today,7d,30d,90d,this_month,this_quarter,this_year,custom'],
             'from'  => ['nullable', 'required_if:range,custom', 'date_format:Y-m-d'],
             'to'    => ['nullable', 'required_if:range,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
         ];
