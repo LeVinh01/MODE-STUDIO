@@ -10,6 +10,7 @@ import {
   History,
   PlusCircle,
   ExternalLink,
+  FileText,
 } from 'lucide-react'
 import axios from 'axios'
 import { adminProductService } from '@/services/api/adminProductService'
@@ -19,16 +20,20 @@ import type {
   AdminVariantItem,
   StockAdjustmentType,
 } from '@/types/adminProduct'
+import type { AdminStockReceipt } from '@/types/adminStockReceipt'
 import type { ApiPaginationMeta } from '@/types/api'
 import { Button, Badge } from '@/components/common'
 import { Pagination } from '@/components/navigation/Pagination'
-import { EmptyState, Spinner } from '@/components/feedback'
+import { EmptyState, Spinner, Toast } from '@/components/feedback'
 import {
   RowActionsMenu,
   StockAdjustmentModal,
   StockHistoryModal,
   type RowActionMenuItem,
 } from '@/components/admin'
+import { StockReceiptsTab } from './components/StockReceiptsTab'
+import { CreateStockReceiptModal } from './components/CreateStockReceiptModal'
+import { ImportStockReceiptCsvModal } from './components/ImportStockReceiptCsvModal'
 import { useMediaQuery } from '@/hooks'
 import { useAppSelector } from '@/store/hooks'
 import { selectCurrentUser } from '@/store/slices/authSlice'
@@ -41,6 +46,8 @@ const MIN_THRESHOLD = 0
 const MAX_THRESHOLD = 200
 const PRESET_THRESHOLDS = [5, 10, 15, 20]
 const PER_PAGE = 20
+
+type InventoryTab = 'stock' | 'receipts'
 
 interface BannerNotice {
   type: 'success' | 'info'
@@ -58,6 +65,13 @@ export const InventoryManagementPage = () => {
   const isDesktop = useMediaQuery('(min-width: 768px)')
 
   // 1. Phân tích query parameters từ URL
+  const activeTab: InventoryTab =
+    searchParams.get('tab') === 'receipts' ? 'receipts' : 'stock'
+
+  const rawReceiptPage = parseInt(searchParams.get('receiptPage') || '1', 10)
+  const currentReceiptPage =
+    !isNaN(rawReceiptPage) && rawReceiptPage >= 1 ? rawReceiptPage : 1
+
   const rawThreshold = searchParams.get('threshold')
   const currentThreshold = useMemo(() => {
     if (rawThreshold !== null && rawThreshold !== '') {
@@ -90,9 +104,17 @@ export const InventoryManagementPage = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [banner, setBanner] = useState<BannerNotice | null>(null)
 
-  // 3. Modal state
+  // 3. Modal & Toast state
   const [adjustingItem, setAdjustingItem] = useState<AdminLowStockItem | null>(null)
   const [historyItem, setHistoryItem] = useState<AdminLowStockItem | null>(null)
+  const [isCreateReceiptOpen, setIsCreateReceiptOpen] = useState(false)
+  const [isImportCsvOpen, setIsImportCsvOpen] = useState(false)
+  const [receiptsRefreshSignal, setReceiptsRefreshSignal] = useState(0)
+  const [toast, setToast] = useState<{
+    isOpen: boolean
+    message: string
+    type: 'success' | 'error' | 'info'
+  }>({ isOpen: false, message: '', type: 'success' })
 
   // Adapter chuyển đổi AdminLowStockItem -> AdminVariantItem cho modals
   const mapLowStockToVariant = useCallback(
@@ -215,7 +237,50 @@ export const InventoryManagementPage = () => {
   }
 
   const handleRefresh = () => {
+    if (activeTab === 'receipts') {
+      setReceiptsRefreshSignal((prev) => prev + 1)
+      return
+    }
     setIsLoading(true)
+    fetchLowStockData()
+  }
+
+  const handleTabChange = (nextTab: InventoryTab) => {
+    if (nextTab === activeTab) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', nextTab)
+      // Giữ nguyên threshold, page của tab Tồn kho và receiptPage của tab Phiếu nhập
+      return next
+    })
+  }
+
+  const handleReceiptPageChange = useCallback(
+    (newPage: number) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('receiptPage', String(newPage))
+        return next
+      })
+    },
+    [setSearchParams],
+  )
+
+  const handleReceiptCreated = (created: AdminStockReceipt) => {
+    setIsCreateReceiptOpen(false)
+    setIsImportCsvOpen(false)
+    setToast({
+      isOpen: true,
+      type: 'success',
+      message: `Đã tạo phiếu nhập ${created.receiptCode} và cập nhật tồn kho thành công.`,
+    })
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', 'receipts')
+      next.set('receiptPage', '1')
+      return next
+    })
+    setReceiptsRefreshSignal((prev) => prev + 1)
     fetchLowStockData()
   }
 
@@ -346,7 +411,7 @@ export const InventoryManagementPage = () => {
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
-            disabled={isLoading}
+            disabled={activeTab === 'stock' && isLoading}
             leftIcon={<RotateCcw size={16} />}
           >
             Làm mới
@@ -354,6 +419,41 @@ export const InventoryManagementPage = () => {
         </div>
       </div>
 
+      {/* Tabs: Tồn kho / Phiếu nhập */}
+      <div className={styles.tabsBar} role="tablist" aria-label="Chế độ xem kho hàng">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'stock'}
+          className={cn(styles.tabBtn, activeTab === 'stock' && styles.tabActive)}
+          onClick={() => handleTabChange('stock')}
+        >
+          <Boxes size={16} />
+          <span>Tồn kho</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'receipts'}
+          className={cn(styles.tabBtn, activeTab === 'receipts' && styles.tabActive)}
+          onClick={() => handleTabChange('receipts')}
+        >
+          <FileText size={16} />
+          <span>Phiếu nhập</span>
+        </button>
+      </div>
+
+      {activeTab === 'receipts' ? (
+        <StockReceiptsTab
+          isAdmin={isAdmin}
+          page={currentReceiptPage}
+          onPageChange={handleReceiptPageChange}
+          onOpenCreate={() => setIsCreateReceiptOpen(true)}
+          onOpenImportCsv={() => setIsImportCsvOpen(true)}
+          refreshSignal={receiptsRefreshSignal}
+        />
+      ) : (
+        <>
       {/* 2. Banner thông báo */}
       {banner && (
         <div
@@ -669,6 +769,8 @@ export const InventoryManagementPage = () => {
           )}
         </div>
       )}
+        </>
+      )}
 
       {/* 6. Modals */}
       <StockAdjustmentModal
@@ -682,6 +784,25 @@ export const InventoryManagementPage = () => {
         isOpen={Boolean(historyItem)}
         onClose={() => setHistoryItem(null)}
         variant={selectedVariantForHistory}
+      />
+
+      <CreateStockReceiptModal
+        isOpen={isCreateReceiptOpen}
+        onClose={() => setIsCreateReceiptOpen(false)}
+        onSuccess={handleReceiptCreated}
+      />
+
+      <ImportStockReceiptCsvModal
+        isOpen={isImportCsvOpen}
+        onClose={() => setIsImportCsvOpen(false)}
+        onSuccess={handleReceiptCreated}
+      />
+
+      <Toast
+        isOpen={toast.isOpen}
+        message={toast.message}
+        type={toast.type}
+        onClose={() => setToast((prev) => ({ ...prev, isOpen: false }))}
       />
     </div>
   )

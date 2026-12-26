@@ -164,9 +164,6 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
   // Active navigation states derived from URL
   const isWomenActive = pathname === '/' || pathname === '/nu'
   const isMenActive = pathname === '/nam'
-  const isAccessoriesActive =
-    pathname === '/products' && search.includes('category=accessories')
-
   const activeTheme = isHomePage ? headerTheme : 'light'
   const logoSrc =
     activeTheme === 'dark' && !isOverlayOpen
@@ -232,13 +229,6 @@ export const Header: React.FC<HeaderProps> = ({ cartCount = 0 }) => {
               aria-current={isMenActive ? 'page' : undefined}
             >
               NAM
-            </Link>
-            <Link
-              to="/products?category=accessories"
-              className={cn(styles.navLink, isAccessoriesActive && styles.active)}
-              aria-current={isAccessoriesActive ? 'page' : undefined}
-            >
-              PHỤ KIỆN
             </Link>
           </nav>
         </div>

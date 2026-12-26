@@ -6,10 +6,6 @@ import type {
   AdminDashboardTopProductItem,
   AdminUnifiedDashboardData,
   DashboardRange,
-  ItemPerformanceData,
-  ItemPerformanceQueryParams,
-  SkuAnalyticsData,
-  SkuAnalyticsQueryParams,
 } from '@/types/adminDashboard'
 import type { ApiSingleResponse } from '@/types/api'
 
@@ -44,56 +40,13 @@ export const adminDashboardService = {
    * Lấy hiệu suất theo mặt hàng (Product / Category Performance Panel)
    * GET /api/admin/dashboard/item-performance
    */
-  async getItemPerformance(
-    params: ItemPerformanceQueryParams,
-    signal?: AbortSignal,
-  ): Promise<ItemPerformanceData> {
-    const query: Record<string, string | number> = {
-      target_type: params.target_type,
-      target_id: params.target_id,
-    }
-    if (params.range) query.range = params.range
-    if (params.from) query.from = params.from
-    if (params.to) query.to = params.to
-    if (params.granularity && params.granularity !== 'auto') query.granularity = params.granularity
-
-    const response = await apiClient.get<ApiSingleResponse<ItemPerformanceData>>(
-      '/admin/dashboard/item-performance',
-      {
-        params: query,
-        signal,
-      },
-    )
-    return response.data.data
-  },
+  
 
   /**
    * Lấy dữ liệu phân tích hiệu suất theo SKU
    * GET /api/admin/dashboard/sku-analytics
    */
-  async getSkuAnalytics(
-    params: SkuAnalyticsQueryParams = {},
-    signal?: AbortSignal,
-  ): Promise<SkuAnalyticsData> {
-    const query: Record<string, string> = {
-      range: params.range ?? '30d',
-    }
-
-    if (params.range === 'custom') {
-      if (params.from) query.from = params.from
-      if (params.to) query.to = params.to
-    }
-
-    const response = await apiClient.get<ApiSingleResponse<SkuAnalyticsData>>(
-      '/admin/dashboard/sku-analytics',
-      {
-        params: query,
-        signal,
-      },
-    )
-
-    return response.data.data
-  },
+  
 
   /**
    * Lấy tổng quan chỉ số KPI và phân bổ trạng thái đơn hàng

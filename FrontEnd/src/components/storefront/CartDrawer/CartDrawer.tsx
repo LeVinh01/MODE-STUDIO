@@ -135,6 +135,10 @@ export const CartDrawer = () => {
             const hasProduct = Boolean(item.product)
             const productName = item.product?.name || 'Sản phẩm không còn được bán'
             const productSlug = item.product?.slug
+            const itemImage =
+              item.variant?.image !== undefined
+                ? item.variant.image
+                : item.product?.mainImage
 
             return (
               <li key={item.id} className={styles.cartItem}>
@@ -145,10 +149,10 @@ export const CartDrawer = () => {
                     className={styles.itemImageLink}
                     aria-label={`Xem chi tiết ${productName}`}
                   >
-                    {item.product?.mainImage?.url ? (
+                    {itemImage?.url ? (
                       <img
-                        src={item.product.mainImage.url}
-                        alt={item.product.mainImage.altText || productName}
+                        src={itemImage.url}
+                        alt={itemImage.altText || productName}
                         className={styles.itemImage}
                         loading="lazy"
                       />

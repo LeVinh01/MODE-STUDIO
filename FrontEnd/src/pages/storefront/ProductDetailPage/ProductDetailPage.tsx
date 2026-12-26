@@ -8,7 +8,6 @@ import { Modal } from '@/components/feedback/Modal'
 import { ProductGallery } from '@/components/storefront/ProductGallery'
 import { ProductCompactGrid } from '@/components/storefront'
 import { productService } from '@/services/api/productService'
-import { recentlyViewedService } from '@/services/api/recentlyViewedService'
 import { recordRecentlyViewedLocked } from '@/utils/recentlyViewedStorage'
 import type { Product } from '@/types/product'
 import { formatCurrency } from '@/utils/formatters'
@@ -43,6 +42,7 @@ export const ProductDetailPage = () => {
   const [sizeWarning, setSizeWarning] = useState<string | null>(null)
   const [isAddingToCart, setIsAddingToCart] = useState<boolean>(false)
   const [addToCartError, setAddToCartError] = useState<string | null>(null)
+  const quantityAdjustedRef = useRef(false)
 
   // 3. UI states (Size guide Modal & Accordion)
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState<boolean>(false)
@@ -90,16 +90,9 @@ export const ProductDetailPage = () => {
         // Ghi nhận lịch sử sản phẩm đã xem gần đây (Guest -> localStorage, User -> DB)
         const numericProductId = Number(data.id)
         if (Number.isInteger(numericProductId) && numericProductId > 0) {
-          const token = localStorage.getItem('mode_studio_token')
-          if (token) {
-            void recentlyViewedService.recordView(numericProductId).catch(() => {
-              // Không làm gián đoạn trải nghiệm xem sản phẩm nếu ghi lịch sử thất bại
-            })
-          } else {
-            void recordRecentlyViewedLocked(numericProductId).catch(() => {
-              // Không làm gián đoạn trải nghiệm xem sản phẩm nếu ghi lịch sử thất bại
-            })
-          }
+          void recordRecentlyViewedLocked(numericProductId).catch(() => {
+            // Không làm gián đoạn trải nghiệm xem sản phẩm nếu ghi lịch sử thất bại
+          })
         }
 
         // A. Xác định màu sắc mặc định từ ảnh bìa (mainImage) hoặc ảnh đầu tiên sau sắp xếp xác định
@@ -274,10 +267,10 @@ export const ProductDetailPage = () => {
 
   const isSelectorDisabled = Boolean(
     !activeVariant ||
-      isOverallOutOfStock ||
-      isVariantOutOfStock ||
-      (activeVariant?.stock ?? 0) <= 0 ||
-      isAddingToCart,
+    isOverallOutOfStock ||
+    isVariantOutOfStock ||
+    (activeVariant?.stock ?? 0) <= 0 ||
+    isAddingToCart,
   )
 
   // Điều chỉnh số lượng khi activeVariant thay đổi hoặc khi tồn kho thấp hơn số lượng đang chọn
@@ -323,6 +316,7 @@ export const ProductDetailPage = () => {
   // Handlers điều chỉnh số lượng
   const handleQuantityChange = (delta: number) => {
     if (isSelectorDisabled) return
+    quantityAdjustedRef.current = false
     const next = Math.max(1, Math.min(maxAllowedStock, quantity + delta))
     setQuantity(next)
     setQuantityInput(String(next))
@@ -331,6 +325,7 @@ export const ProductDetailPage = () => {
 
   const handleQuantityInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isSelectorDisabled) return
+    quantityAdjustedRef.current = false
     const cleaned = e.target.value.replace(/[^0-9]/g, '')
     setQuantityInput(cleaned)
     const parsed = parseInt(cleaned, 10)
@@ -352,6 +347,7 @@ export const ProductDetailPage = () => {
       setQuantityInput('1')
       setAddToCartError(null)
     } else if (parsed > maxAllowedStock) {
+      quantityAdjustedRef.current = true
       setQuantity(maxAllowedStock)
       setQuantityInput(String(maxAllowedStock))
       if (activeVariant && activeVariant.stock < parsed) {
@@ -371,6 +367,12 @@ export const ProductDetailPage = () => {
   // 7. Handler Thêm vào giỏ hàng
   const handleAddToCart = async () => {
     if (!product) return
+
+    if (quantityAdjustedRef.current) {
+      quantityAdjustedRef.current = false
+      return
+    }
+
     setAddToCartError(null)
 
     if (uniqueColors.length > 0 && selectedColorId === null) {

@@ -85,6 +85,10 @@ export const LoginPage = () => {
     return Object.keys(errors).length === 0
   }
 
+  const showGeneralError = (message: string) => {
+    setGeneralError(message)
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setGeneralError(null)
@@ -118,7 +122,7 @@ export const LoginPage = () => {
           if (valErrors.password?.[0])
             newFieldErrors.password = valErrors.password[0]
           setFieldErrors(newFieldErrors)
-          setGeneralError(
+          showGeneralError(
             (data as ApiValidationErrorResponse).message ||
               'Dữ liệu nhập vào chưa chính xác.',
           )
@@ -132,12 +136,12 @@ export const LoginPage = () => {
             }
           }
           setRetryCountdown(seconds)
-          setGeneralError(
+          showGeneralError(
             (data as { message?: string })?.message ||
               `Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ${seconds} giây.`,
           )
         } else if (status === 401) {
-          setGeneralError(
+          showGeneralError(
             (data as { message?: string })?.message ||
               'Thông tin đăng nhập không chính xác.',
           )
@@ -145,24 +149,24 @@ export const LoginPage = () => {
           const errorCode = (data as { code?: string })?.code
           if (errorCode === 'EMAIL_NOT_VERIFIED') {
             setUnverifiedEmail(email.trim())
-            setGeneralError(
+            showGeneralError(
               (data as { message?: string })?.message ||
                 'Email chưa được xác thực. Vui lòng nhập mã OTP đã gửi đến email.',
             )
           } else {
-            setGeneralError(
+            showGeneralError(
               (data as { message?: string })?.message ||
                 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
             )
           }
         } else {
-          setGeneralError(
+          showGeneralError(
             (data as { message?: string })?.message ||
               'Đã có lỗi xảy ra. Vui lòng thử lại sau.',
           )
         }
       } else {
-        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+        showGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
       }
     } finally {
       setIsSubmitting(false)

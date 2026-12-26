@@ -11,12 +11,11 @@ import { DashboardRevenueChart } from './components/DashboardRevenueChart/Dashbo
 import { DashboardTopProducts } from './components/DashboardTopProducts/DashboardTopProducts'
 import { DashboardOrderStatusDonut } from './components/DashboardOrderStatusDonut/DashboardOrderStatusDonut'
 import { DashboardCategoryRevenue } from './components/DashboardCategoryRevenue/DashboardCategoryRevenue'
-import { DashboardSkuAnalytics } from './components/DashboardSkuAnalytics/DashboardSkuAnalytics'
 import { DashboardAlerts } from './components/DashboardAlerts/DashboardAlerts'
-import { DashboardItemPerformancePanel } from './components/DashboardItemPerformancePanel/DashboardItemPerformancePanel'
 import styles from './DashboardPage.module.scss'
 
 const VALID_RANGES: DashboardRange[] = [
+  'today',
   '7d',
   '30d',
   '90d',
@@ -63,7 +62,6 @@ export const DashboardPage: React.FC = () => {
   }
 
   const [dashboardData, setDashboardData] = useState<AdminUnifiedDashboardData | null>(null)
-  const [skuRefreshKey, setSkuRefreshKey] = useState(0)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -121,7 +119,6 @@ export const DashboardPage: React.FC = () => {
   }
 
   const handleRefresh = () => {
-    setSkuRefreshKey((prev) => prev + 1)
     setIsLoading(true)
     setError(null)
     adminDashboardService
@@ -218,13 +215,7 @@ export const DashboardPage: React.FC = () => {
           {/* 5. REVENUE BY CATEGORY RANKED TABLE */}
           <DashboardCategoryRevenue categoryData={dashboardData.revenue_by_category} />
 
-          {/* 6. SKU ANALYTICS */}
-          <DashboardSkuAnalytics range={currentRange} from={currentRange === 'custom' ? customFrom : undefined} to={currentRange === 'custom' ? customTo : undefined} refreshKey={skuRefreshKey} />
-
-          {/* 7. PRODUCT / CATEGORY PERFORMANCE PANEL */}
-          <DashboardItemPerformancePanel />
-
-          {/* 8. OPERATIONAL ALERTS (RESTORED 3-CARD SIDE-BY-SIDE PRESENTATION) */}
+          {/* 6. OPERATIONAL ALERTS (RESTORED 3-CARD SIDE-BY-SIDE PRESENTATION) */}
           <DashboardAlerts alerts={dashboardData.alerts} />
         </>
       )}

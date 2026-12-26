@@ -16,6 +16,10 @@ export interface CartItemVariant {
   size?: CartVariantSize | null
   stockQuantity: number
   isActive: boolean
+  image?: {
+    url: string
+    altText?: string | null
+  } | null
 }
 
 export interface CartItemProduct {

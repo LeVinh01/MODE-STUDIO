@@ -169,6 +169,10 @@ export interface ApiCartItemVariant {
   } | null
   stock_quantity: number
   is_active: boolean
+  image?: {
+    url: string
+    alt_text: string | null
+  } | null
 }
 
 export interface ApiCartItemProduct {

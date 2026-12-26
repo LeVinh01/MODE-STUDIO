@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
-import { useAppSelector } from '@/store/hooks'
-import {
-  selectCurrentUser,
-  selectIsAuthInitialized,
-} from '@/store/slices/authSlice'
 import { productService } from '@/services/api/productService'
-import { recentlyViewedService } from '@/services/api/recentlyViewedService'
-import { RECENTLY_VIEWED_MERGED_EVENT } from '@/hooks/useRecentlyViewedMerge'
 import type { CartItem } from '@/types/cart'
 import type { Product } from '@/types/product'
 import {
@@ -28,9 +21,6 @@ export function useCartRecommendations(cartItems: CartItem[]): {
   bestSellers: RecommendationSectionState
   recentlyViewed: RecommendationSectionState
 } {
-  const user = useAppSelector(selectCurrentUser)
-  const isAuthInitialized = useAppSelector(selectIsAuthInitialized)
-
   const cartProductIds = useMemo(() => {
     const unique = new Set<number>()
     for (const item of cartItems) {
@@ -122,7 +112,7 @@ export function useCartRecommendations(cartItems: CartItem[]): {
     return () => controller.abort()
   }, [bestRetryCount])
 
-  // 3. Recently Viewed (User -> DB, Guest -> localStorage + /products/by-ids)
+  // 3. Recently Viewed (localStorage + /products/by-ids)
   const [recentProducts, setRecentProducts] = useState<Product[]>([])
   const [recentLoading, setRecentLoading] = useState(true)
   const [recentError, setRecentError] = useState<string | null>(null)
@@ -136,48 +126,32 @@ export function useCartRecommendations(cartItems: CartItem[]): {
       }
     }
 
-    window.addEventListener(RECENTLY_VIEWED_MERGED_EVENT, handleRefresh)
     window.addEventListener('storage', handleStorage)
     return () => {
-      window.removeEventListener(RECENTLY_VIEWED_MERGED_EVENT, handleRefresh)
       window.removeEventListener('storage', handleStorage)
     }
   }, [])
 
   useEffect(() => {
-    if (!isAuthInitialized) return
-
     const controller = new AbortController()
-    const token = localStorage.getItem('mode_studio_token')
-    const isAuthenticated = Boolean(user && token)
 
     const load = async () => {
       setRecentLoading(true)
       setRecentError(null)
       try {
-        if (isAuthenticated) {
-          const data = await recentlyViewedService.getRecentlyViewed(
+        const localIds = getRecentlyViewed().map((it) => it.productId)
+        if (localIds.length === 0) {
+          if (!controller.signal.aborted) {
+            setRecentProducts([])
+          }
+        } else {
+          const data = await productService.getProductsByIds(
+            localIds,
             8,
             controller.signal,
           )
           if (!controller.signal.aborted) {
             setRecentProducts(data)
-          }
-        } else {
-          const guestIds = getRecentlyViewed().map((it) => it.productId)
-          if (guestIds.length === 0) {
-            if (!controller.signal.aborted) {
-              setRecentProducts([])
-            }
-          } else {
-            const data = await productService.getProductsByIds(
-              guestIds,
-              8,
-              controller.signal,
-            )
-            if (!controller.signal.aborted) {
-              setRecentProducts(data)
-            }
           }
         }
       } catch (err: unknown) {
@@ -193,7 +167,7 @@ export function useCartRecommendations(cartItems: CartItem[]): {
 
     void load()
     return () => controller.abort()
-  }, [user, isAuthInitialized, recentRefreshCount])
+  }, [recentRefreshCount])
 
   const retryRec = useCallback(() => setRecRetryCount((c) => c + 1), [])
   const retryBest = useCallback(() => setBestRetryCount((c) => c + 1), [])
