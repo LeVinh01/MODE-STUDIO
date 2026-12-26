@@ -1,3 +1,7 @@
+.wideModal {
+  max-width: min(1100px, calc(100vw - 32px));
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -187,6 +191,34 @@
   color: var(--color-text-muted);
 }
 
+.groupHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.restoreHiddenBtn {
+  background: none;
+  border: none;
+  padding: var(--space-1) 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--color-black);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
 .removeGroupBtn {
   display: inline-flex;
   align-items: center;
@@ -273,7 +305,6 @@
 
 .variantTable {
   width: 100%;
-  min-width: 640px;
   border-collapse: collapse;
   font-size: var(--font-size-sm);
   text-align: left;
@@ -283,7 +314,7 @@
     border-bottom: 1px solid var(--color-border);
 
     th {
-      padding: var(--space-2) var(--space-3);
+      padding: var(--space-2);
       font-size: var(--font-size-xs);
       font-weight: var(--font-weight-semibold);
       color: var(--color-text-secondary);
@@ -303,7 +334,7 @@
       }
 
       td {
-        padding: var(--space-2) var(--space-3);
+        padding: var(--space-2);
         vertical-align: top;
       }
     }
@@ -330,13 +361,42 @@
 }
 
 .inputCol {
-  width: 120px;
-  min-width: 110px;
+  width: 96px;
 }
 
 .costCol {
-  width: 150px;
-  min-width: 135px;
+  width: 132px;
+}
+
+.hideCol {
+  width: 36px;
+  text-align: center;
+  vertical-align: middle !important;
+}
+
+.hideRowBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--color-error, #dc2626);
+    background-color: rgba(239, 68, 68, 0.08);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
 /* Sticky Summary Footer */

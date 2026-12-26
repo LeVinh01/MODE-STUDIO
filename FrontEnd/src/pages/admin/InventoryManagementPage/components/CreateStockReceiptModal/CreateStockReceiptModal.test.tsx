@@ -485,4 +485,101 @@ describe('CreateStockReceiptModal', () => {
     })
     expect(adminStockReceiptService.createStockReceipt).toHaveBeenCalledTimes(2)
   })
+
+  it('hides variant row from form, excludes it from totals/payload, and restores with values preserved', async () => {
+    vi.mocked(adminStockReceiptService.createStockReceipt).mockResolvedValueOnce({
+      id: 100,
+      receiptCode: 'PN-20261226-HIDE0001',
+      supplierName: 'NCC Test',
+      note: null,
+      creator: null,
+      itemsCount: 1,
+      items: [],
+      totalQuantity: 3,
+      totalAmount: 300000,
+      createdAt: null,
+    })
+
+    render(
+      <CreateStockReceiptModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />,
+    )
+
+    await selectProductFromList('Áo sơ mi Linen')
+    await waitFor(() => {
+      expect(screen.getByLabelText('Số lượng ASM-TRG-M')).toBeInTheDocument()
+    })
+
+    fireEvent.change(screen.getByLabelText('Nhà cung cấp *'), {
+      target: { value: 'NCC Test' },
+    })
+
+    // Nhập cả 2 biến thể
+    fireEvent.change(screen.getByLabelText('Số lượng ASM-TRG-M'), {
+      target: { value: '2' },
+    })
+    fireEvent.change(screen.getByLabelText('Giá nhập ASM-TRG-M'), {
+      target: { value: '150000' },
+    })
+    fireEvent.change(screen.getByLabelText('Số lượng ASM-DEN-L'), {
+      target: { value: '3' },
+    })
+    fireEvent.change(screen.getByLabelText('Giá nhập ASM-DEN-L'), {
+      target: { value: '100000' },
+    })
+
+    const summary = screen.getByTestId('receipt-summary')
+    expect(within(summary).getByText('2/100')).toBeInTheDocument()
+    expect(within(summary).getByText('5')).toBeInTheDocument()
+
+    // Ẩn ASM-TRG-M
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Ẩn biến thể ASM-TRG-M khỏi phiếu này',
+      }),
+    )
+
+    expect(screen.queryByText('ASM-TRG-M')).not.toBeInTheDocument()
+    expect(within(summary).getByText('1/100')).toBeInTheDocument()
+    expect(within(summary).getByText('3')).toBeInTheDocument()
+    expect(within(summary).getByText(/300\.000/)).toBeInTheDocument()
+
+    // Hiện link khôi phục
+    const restoreBtn = screen.getByRole('button', {
+      name: 'Hiện lại các dòng đã ẩn (1)',
+    })
+    expect(restoreBtn).toBeInTheDocument()
+
+    // Hiện lại và kiểm tra giữ nguyên số lượng/giá đã nhập
+    fireEvent.click(restoreBtn)
+    expect(screen.getByLabelText('Số lượng ASM-TRG-M')).toHaveValue(2)
+    expect(screen.getByLabelText('Giá nhập ASM-TRG-M')).toHaveValue(150000)
+    expect(within(summary).getByText('2/100')).toBeInTheDocument()
+
+    // Ẩn lại ASM-TRG-M và submit -> payload chỉ chứa ASM-DEN-L
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Ẩn biến thể ASM-TRG-M khỏi phiếu này',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Xem lại & xác nhận/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tạo phiếu/i }))
+
+    await waitFor(() => {
+      expect(adminStockReceiptService.createStockReceipt).toHaveBeenCalledWith({
+        supplier_name: 'NCC Test',
+        note: null,
+        items: [
+          {
+            variant_id: 11,
+            quantity: 3,
+            unit_cost: 100000,
+          },
+        ],
+      })
+    })
+  })
 })

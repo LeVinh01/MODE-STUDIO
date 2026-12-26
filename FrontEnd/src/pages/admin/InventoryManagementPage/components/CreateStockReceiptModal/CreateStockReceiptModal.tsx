@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  X,
 } from 'lucide-react'
 import { adminProductService } from '@/services/api/adminProductService'
 import { adminStockReceiptService } from '@/services/api/adminStockReceiptService'
@@ -50,6 +51,7 @@ interface VariantDraft {
   quantity: string
   unitCost: string
   unitCostSource: UnitCostSource
+  hidden: boolean
 }
 
 interface ProductGroupDraft {
@@ -109,6 +111,7 @@ const mapVariantToDraft = (variant: AdminVariantItem): VariantDraft => ({
   quantity: '',
   unitCost: '',
   unitCostSource: 'empty',
+  hidden: false,
 })
 
 const formatVariantDisplay = (line: {
@@ -512,13 +515,53 @@ export const CreateStockReceiptModal = ({
     clearVariantFieldError(variantId, 'unitCost')
   }
 
-  // Danh sách tất cả biến thể CÓ nhập số lượng (sẽ đưa vào phiếu)
+  const handleHideVariant = (productId: number, variantId: number) => {
+    if (isSubmitting || submittingRef.current) return
+    setProductGroups((prev) =>
+      prev.map((g) =>
+        g.productId === productId
+          ? {
+              ...g,
+              variants: g.variants.map((v) =>
+                v.variantId === variantId ? { ...v, hidden: true } : v,
+              ),
+            }
+          : g,
+      ),
+    )
+    setVariantErrors((prev) => {
+      if (!prev[variantId]) return prev
+      const next = { ...prev }
+      delete next[variantId]
+      return next
+    })
+    setItemsError(null)
+  }
+
+  const handleRestoreHiddenVariants = (productId: number) => {
+    if (isSubmitting || submittingRef.current) return
+    setProductGroups((prev) =>
+      prev.map((g) =>
+        g.productId === productId
+          ? {
+              ...g,
+              variants: g.variants.map((v) =>
+                v.hidden ? { ...v, hidden: false } : v,
+              ),
+            }
+          : g,
+      ),
+    )
+    setItemsError(null)
+  }
+
+  // Danh sách tất cả biến thể KHÔNG bị ẩn và CÓ nhập số lượng (sẽ đưa vào phiếu)
   const includedLines = useMemo<IncludedReceiptLine[]>(() => {
     const lines: IncludedReceiptLine[] = []
     productGroups.forEach((group) => {
       if (group.status !== 'loaded') return
       group.variants.forEach((v) => {
-        if (v.quantity.trim() !== '') {
+        if (!v.hidden && v.quantity.trim() !== '') {
           lines.push({
             productId: group.productId,
             productName: group.productName,
@@ -785,6 +828,7 @@ export const CreateStockReceiptModal = ({
           : 'Vui lòng kiểm tra kỹ trước khi lưu. Phiếu nhập sau khi tạo không thể sửa hoặc xóa.'
       }
       size="lg"
+      className={styles.wideModal}
       closeOnOverlayClick={!isSubmitting}
       closeOnEsc={!isSubmitting}
       showCloseButton={!isSubmitting}
@@ -961,7 +1005,9 @@ export const CreateStockReceiptModal = ({
               </div>
             ) : (
               productGroups.map((group) => {
-                const selectedInGroup = group.variants.filter(
+                const visibleVariants = group.variants.filter((v) => !v.hidden)
+                const hiddenCount = group.variants.length - visibleVariants.length
+                const selectedInGroup = visibleVariants.filter(
                   (v) => v.quantity.trim() !== '',
                 ).length
 
@@ -978,23 +1024,39 @@ export const CreateStockReceiptModal = ({
                         </h4>
                         <span className={styles.groupMeta}>
                           {group.status === 'loaded'
-                            ? `Đã chọn ${selectedInGroup}/${group.variants.length} biến thể`
+                            ? `Đã chọn ${selectedInGroup}/${visibleVariants.length} biến thể`
                             : group.status === 'loading'
                               ? 'Đang tải biến thể...'
                               : 'Không tải được biến thể'}
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        className={styles.removeGroupBtn}
-                        onClick={() => handleRemoveProductGroup(group.productId)}
-                        disabled={isSubmitting}
-                        aria-label={`Xóa nhóm ${group.productName}`}
-                      >
-                        <Trash2 size={15} />
-                        <span>Xóa nhóm</span>
-                      </button>
+                      <div className={styles.groupHeaderActions}>
+                        {group.status === 'loaded' && hiddenCount > 0 && (
+                          <button
+                            type="button"
+                            className={styles.restoreHiddenBtn}
+                            onClick={() =>
+                              handleRestoreHiddenVariants(group.productId)
+                            }
+                            disabled={isSubmitting}
+                          >
+                            Hiện lại các dòng đã ẩn ({hiddenCount})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.removeGroupBtn}
+                          onClick={() =>
+                            handleRemoveProductGroup(group.productId)
+                          }
+                          disabled={isSubmitting}
+                          aria-label={`Xóa nhóm ${group.productName}`}
+                        >
+                          <Trash2 size={15} />
+                          <span>Xóa nhóm</span>
+                        </button>
+                      </div>
                     </div>
 
                     {group.status === 'loading' ? (
@@ -1070,6 +1132,23 @@ export const CreateStockReceiptModal = ({
                           </Button>
                         </div>
 
+                        {visibleVariants.length === 0 ? (
+                          <div className={styles.groupStateBox}>
+                            <span>
+                              Đã ẩn toàn bộ biến thể khỏi phiếu này.
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.restoreHiddenBtn}
+                              onClick={() =>
+                                handleRestoreHiddenVariants(group.productId)
+                              }
+                              disabled={isSubmitting}
+                            >
+                              Hiện lại các dòng đã ẩn ({hiddenCount})
+                            </button>
+                          </div>
+                        ) : (
                         <div className={styles.variantTableWrapper}>
                           <table className={styles.variantTable}>
                             <thead>
@@ -1081,10 +1160,11 @@ export const CreateStockReceiptModal = ({
                                 <th className={styles.inputCol}>Số lượng</th>
                                 <th className={styles.costCol}>Giá nhập (VNĐ)</th>
                                 <th className={styles.numCol}>Thành tiền</th>
+                                <th className={styles.hideCol} aria-label="Ẩn dòng" />
                               </tr>
                             </thead>
                             <tbody>
-                              {group.variants.map((variant) => {
+                              {visibleVariants.map((variant) => {
                                 const err = variantErrors[variant.variantId]
                                 const isIncluded = variant.quantity.trim() !== ''
                                 const qtyNum = parseStrictNonNegativeInt(
@@ -1179,12 +1259,30 @@ export const CreateStockReceiptModal = ({
                                         ? formatCurrency(lineTotal)
                                         : '—'}
                                     </td>
+                                    <td className={styles.hideCol}>
+                                      <button
+                                        type="button"
+                                        className={styles.hideRowBtn}
+                                        title="Ẩn khỏi phiếu này"
+                                        aria-label={`Ẩn biến thể ${variant.sku} khỏi phiếu này`}
+                                        onClick={() =>
+                                          handleHideVariant(
+                                            group.productId,
+                                            variant.variantId,
+                                          )
+                                        }
+                                        disabled={isSubmitting}
+                                      >
+                                        <X size={15} />
+                                      </button>
+                                    </td>
                                   </tr>
                                 )
                               })}
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </>
                     )}
                   </section>
