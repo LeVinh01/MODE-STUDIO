@@ -27,10 +27,6 @@ vi.mock('@/hooks/useGuestCartMerge', () => ({
   useGuestCartMerge: vi.fn(),
 }))
 
-vi.mock('@/hooks/useRecentlyViewedMerge', () => ({
-  useRecentlyViewedMerge: vi.fn(),
-}))
-
 vi.mock('@/services/api/authService', () => ({
   authService: {
     getCurrentUser: vi.fn(),

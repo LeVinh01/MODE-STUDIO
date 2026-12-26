@@ -7,7 +7,6 @@ import { resetAuth, setInitialized, setUser } from '@/store/slices/authSlice'
 import { authService } from '@/services/api/authService'
 import { useCartSync } from '@/hooks/useCartSync'
 import { useGuestCartMerge } from '@/hooks/useGuestCartMerge'
-import { useRecentlyViewedMerge } from '@/hooks/useRecentlyViewedMerge'
 
 export function App() {
   const dispatch = useAppDispatch()
@@ -19,9 +18,6 @@ export function App() {
 
   // Tự động gộp giỏ hàng khách vào tài khoản sau đăng nhập
   useGuestCartMerge()
-
-  // Tự động gộp lịch sử sản phẩm đã xem của khách vào tài khoản sau đăng nhập
-  useRecentlyViewedMerge()
 
   useEffect(() => {
     const controller = new AbortController()

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\AdminOrderController;
 use App\Http\Controllers\Api\Admin\AdminProductController;
 use App\Http\Controllers\Api\Admin\AdminProductImageController;
 use App\Http\Controllers\Api\Admin\AdminStockController;
+use App\Http\Controllers\Api\Admin\AdminStockReceiptController;
 use App\Http\Controllers\Api\Admin\AdminVariantController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
@@ -16,7 +17,6 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProductController;
-use App\Http\Controllers\Api\RecentlyViewedController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -65,7 +65,7 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('cart')->group(function ()
     Route::get('/', [CartController::class, 'index']);
     Route::post('/items', [CartController::class, 'store']);
     Route::patch('/items/{id}', [CartController::class, 'update'])->where('id', '[0-9]+');
-    Route::delete('/items/{id}', [CartController::class, 'destroy'])->where('id', '[0-9]+');
+    Route::delete('/items/{id}', [CartController::class, 'destroy']);
     Route::delete('/', [CartController::class, 'clear']);
     Route::post('/merge', [CartController::class, 'merge'])->name('cart.merge');
 });
@@ -76,84 +76,96 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('orders')->group(function 
     Route::post('/', [OrderController::class, 'store']);
     Route::get('/{order_code}', [OrderController::class, 'show']);
     Route::post('/{order_code}/cancel', [OrderController::class, 'cancel']);
-    Route::post('/{order_code}/payment/vnpay', [PaymentController::class, 'createVnPayUrl'])->middleware('throttle:payment-vnpay');
+    Route::post('/{order_code}/payment/vnpay', [PaymentController::class, 'createVnPayUrl'])
+        ->middleware('throttle:payment-vnpay');
 });
 
 // Payment API (VNPay Return / Verify - public callback)
 Route::prefix('payment/vnpay')->group(function () {
-    Route::post('/verify', [PaymentController::class, 'verifyVnPayReturn'])->middleware('throttle:payment-vnpay');
+    Route::post('/verify', [PaymentController::class, 'verifyVnPayReturn'])
+        ->middleware('throttle:payment-vnpay');
 });
 
 // Admin & Operator Orders Management API
-Route::middleware(['auth:sanctum', 'active', 'role:admin,operator'])->prefix('admin/orders')->group(function () {
-    Route::get('/', [AdminOrderController::class, 'index']);
-    Route::get('/{order_code}', [AdminOrderController::class, 'show']);
-    Route::patch('/{order_code}/status', [AdminOrderController::class, 'updateStatus']);
-    Route::post('/{order_code}/refund', [AdminOrderController::class, 'confirmRefund'])->middleware('role:admin');
-});
+Route::middleware(['auth:sanctum', 'active', 'role:admin,operator'])
+    ->prefix('admin/orders')->group(function () {
+        Route::get('/', [AdminOrderController::class, 'index']);
+        Route::get('/{order_code}', [AdminOrderController::class, 'show']);
+        Route::patch('/{order_code}/status', [AdminOrderController::class, 'updateStatus']);
+        Route::post('/{order_code}/refund', [AdminOrderController::class, 'confirmRefund'])
+            ->middleware('role:admin');
+    });
 
 // Admin & Operator Read-only Catalog & Stock API
-Route::middleware(['auth:sanctum', 'active', 'role:admin,operator'])->prefix('admin')->group(function () {
-    Route::get('/lookups', [AdminLookupController::class, 'index']);
-    Route::get('/products', [AdminProductController::class, 'index']);
-    Route::get('/products/{id}', [AdminProductController::class, 'show']);
-    Route::get('/variants/{variant_id}/stock-adjustments', [AdminStockController::class, 'history']);
-    Route::get('/stock/low', [AdminStockController::class, 'lowStock']);
-    Route::get('/colors', [AdminColorController::class, 'index']);
-    Route::get('/colors/{id}', [AdminColorController::class, 'show'])->whereNumber('id');
-    Route::get('/categories', [AdminCategoryController::class, 'index']);
-    Route::get('/categories/{id}', [AdminCategoryController::class, 'show'])->whereNumber('id');
+Route::middleware(['auth:sanctum', 'active', 'role:admin,operator'])
+    ->prefix('admin')->group(function () {
+        Route::get('/lookups', [AdminLookupController::class, 'index']);
+        Route::get('/products', [AdminProductController::class, 'index']);
+        Route::get('/products/{id}', [AdminProductController::class, 'show']);
 
-    // Admin & Operator Customer Management (Read-Only)
-    Route::get('/customers', [AdminCustomerController::class, 'index']);
-    Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])->whereNumber('id');
+        Route::get('/variants/{variant_id}/stock-adjustments', [AdminStockController::class, 'history']);
+        Route::get('/stock/low', [AdminStockController::class, 'lowStock']);
 
-    // Admin & Operator Dashboard API
-    Route::get('/dashboard', [AdminDashboardController::class, 'index']);
-    Route::prefix('dashboard')->group(function () {
-        Route::get('/summary', [AdminDashboardController::class, 'summary']);
-        Route::get('/revenue', [AdminDashboardController::class, 'revenue']);
-        Route::get('/top-products', [AdminDashboardController::class, 'topProducts']);
-        Route::get('/sku-analytics', [AdminDashboardController::class, 'skuAnalytics']);
-        Route::get('/item-performance', [AdminDashboardController::class, 'itemPerformance']);
+        // Stock Receipt: Admin & Operator chỉ được xem
+        Route::get('/stock/receipts', [AdminStockReceiptController::class, 'index']);
+        Route::get('/stock/receipts/{receiptId}', [AdminStockReceiptController::class, 'show'])
+            ->whereNumber('receiptId');
+
+        Route::get('/colors', [AdminColorController::class, 'index']);
+        Route::get('/colors/{id}', [AdminColorController::class, 'show'])->whereNumber('id');
+        Route::get('/categories', [AdminCategoryController::class, 'index']);
+        Route::get('/categories/{id}', [AdminCategoryController::class, 'show'])->whereNumber('id');
+
+        // Admin & Operator Customer Management (Read-Only)
+        Route::get('/customers', [AdminCustomerController::class, 'index']);
+        Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])->whereNumber('id');
+
+        // Admin & Operator Dashboard API
+        Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+        Route::prefix('dashboard')->group(function () {
+            Route::get('/summary', [AdminDashboardController::class, 'summary']);
+            Route::get('/revenue', [AdminDashboardController::class, 'revenue']);
+            Route::get('/top-products', [AdminDashboardController::class, 'topProducts']);
+        });
     });
-});
 
 // Admin Only Catalog, Image & Stock Write API
-Route::middleware(['auth:sanctum', 'active', 'role:admin'])->prefix('admin')->group(function () {
-    Route::post('/products', [AdminProductController::class, 'store']);
-    Route::match(['put', 'patch'], '/products/{id}', [AdminProductController::class, 'update']);
-    Route::delete('/products/{id}', [AdminProductController::class, 'destroy']);
+Route::middleware(['auth:sanctum', 'active', 'role:admin'])
+    ->prefix('admin')->group(function () {
+        Route::post('/products', [AdminProductController::class, 'store']);
+        Route::match(['put', 'patch'], '/products/{id}', [AdminProductController::class, 'update']);
+        Route::delete('/products/{id}', [AdminProductController::class, 'destroy']);
 
-    Route::post('/products/{id}/variants', [AdminVariantController::class, 'store']);
-    Route::match(['put', 'patch'], '/variants/{variant_id}', [AdminVariantController::class, 'update']);
-    Route::delete('/variants/{variant_id}', [AdminVariantController::class, 'destroy']);
+        Route::post('/products/{id}/variants', [AdminVariantController::class, 'store']);
+        Route::match(['put', 'patch'], '/variants/{variant_id}', [AdminVariantController::class, 'update']);
+        Route::delete('/variants/{variant_id}', [AdminVariantController::class, 'destroy']);
 
-    Route::post('/variants/{variant_id}/stock', [AdminStockController::class, 'adjust']);
+        Route::post('/variants/{variant_id}/stock', [AdminStockController::class, 'adjust']);
 
-    Route::post('/products/{id}/images', [AdminProductImageController::class, 'upload']);
-    Route::match(['put', 'patch'], '/products/{id}/images/{image_id}', [AdminProductImageController::class, 'update']);
-    Route::delete('/products/{id}/images/{image_id}', [AdminProductImageController::class, 'destroy']);
+        // Stock Receipt: Chỉ Admin được tạo phiếu nhập (thủ công hoặc CSV)
+        Route::post('/stock/receipts', [AdminStockReceiptController::class, 'store']);
+        Route::post('/stock/receipts/csv/preview', [AdminStockReceiptController::class, 'previewCsv'])
+            ->name('admin.stock.receipts.csv.preview');
+        Route::post('/stock/receipts/csv/import', [AdminStockReceiptController::class, 'importCsv'])
+            ->name('admin.stock.receipts.csv.import');
 
-    Route::post('/colors', [AdminColorController::class, 'store']);
-    Route::match(['put', 'patch'], '/colors/{id}', [AdminColorController::class, 'update'])->whereNumber('id');
-    Route::delete('/colors/{id}', [AdminColorController::class, 'destroy'])->whereNumber('id');
+        Route::post('/products/{id}/images', [AdminProductImageController::class, 'upload']);
+        Route::match(['put', 'patch'], '/products/{id}/images/{image_id}', [AdminProductImageController::class, 'update']);
+        Route::delete('/products/{id}/images/{image_id}', [AdminProductImageController::class, 'destroy']);
 
-    Route::post('/categories', [AdminCategoryController::class, 'store']);
-    Route::match(['put', 'patch'], '/categories/{id}', [AdminCategoryController::class, 'update'])->whereNumber('id');
-    Route::post('/categories/{id}/image', [AdminCategoryController::class, 'uploadImage'])->whereNumber('id');
-    Route::delete('/categories/{id}/image', [AdminCategoryController::class, 'removeImage'])->whereNumber('id');
+        Route::post('/colors', [AdminColorController::class, 'store']);
+        Route::match(['put', 'patch'], '/colors/{id}', [AdminColorController::class, 'update'])->whereNumber('id');
+        Route::delete('/colors/{id}', [AdminColorController::class, 'destroy'])->whereNumber('id');
 
-    // Admin Only Customer Status (Lock / Unlock)
-    Route::patch('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus'])->whereNumber('id');
-});
+        Route::post('/categories', [AdminCategoryController::class, 'store']);
+        Route::match(['put', 'patch'], '/categories/{id}', [AdminCategoryController::class, 'update'])->whereNumber('id');
+        Route::post('/categories/{id}/image', [AdminCategoryController::class, 'uploadImage'])->whereNumber('id');
+        Route::delete('/categories/{id}/image', [AdminCategoryController::class, 'removeImage'])->whereNumber('id');
 
-// Recently Viewed API (yêu cầu đăng nhập, tách biệt theo user_id)
-Route::middleware(['auth:sanctum', 'active'])->prefix('recently-viewed')->group(function () {
-    Route::get('/', [RecentlyViewedController::class, 'index']);
-    Route::post('/', [RecentlyViewedController::class, 'store']);
-    Route::post('/merge', [RecentlyViewedController::class, 'merge']);
-});
+        // Admin Only Customer Status (Lock / Unlock)
+        Route::patch('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus'])
+            ->whereNumber('id');
+    });
 
 // Public read-only API (không có prefix /v1)
 Route::get('/categories', [CategoryController::class, 'index']);

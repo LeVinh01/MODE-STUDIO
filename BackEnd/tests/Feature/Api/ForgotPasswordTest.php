@@ -238,6 +238,10 @@ class ForgotPasswordTest extends TestCase
             'password' => Hash::make('OldPassword123!'),
         ]);
 
+        $user->forceFill([
+        'email_verified_at' => now(),
+        ])->save();
+
         // Tạo 2 Sanctum token cũ
         $oldToken1 = $user->createToken('device1')->plainTextToken;
         $oldToken2 = $user->createToken('device2')->plainTextToken;

@@ -4,6 +4,7 @@ import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { Modal } from '@/components/feedback/Modal'
+import { Toast } from '@/components/feedback/Toast'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import {
   selectCartItems,
@@ -23,8 +24,6 @@ import {
 } from '@/store/slices/cartSlice'
 import { STORE_POLICIES } from '@/config/store'
 import { BRAND_NAME } from '@/config/brand'
-import { ProductCarouselSection } from '@/components/storefront/ProductCarouselSection/ProductCarouselSection'
-import { useCartRecommendations } from '@/hooks/useCartRecommendations'
 import { formatCurrency } from '@/utils/formatters'
 import styles from './CartPage.module.scss'
 
@@ -42,15 +41,13 @@ export const CartPage = () => {
   const isMerging = useAppSelector(selectCartIsMerging)
   const noticeMessage = useAppSelector(selectCartNoticeMessage)
 
-  const { recommended, bestSellers, recentlyViewed } =
-    useCartRecommendations(items)
-
   // 1. Trạng thái hộp thoại xác nhận xóa toàn bộ giỏ
   const [isClearModalOpen, setIsClearModalOpen] = useState(false)
   const [isClearing, setIsClearing] = useState(false)
 
   // 2. Lỗi cập nhật số lượng theo từng dòng (kèm thông báo tồn kho)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // 3. Tính toán phí vận chuyển ước tính
   const freeThreshold = STORE_POLICIES.freeShippingThreshold
@@ -72,10 +69,12 @@ export const CartPage = () => {
 
     // Nếu tồn kho bằng 0: không cho đặt số lượng dương, nạp lại giỏ để server đánh dấu không mua được
     if (maxAllowed <= 0) {
+      const message = 'Chỉ còn 0 sản phẩm. Sản phẩm đã hết hàng.'
       setRowErrors((prev) => ({
         ...prev,
-        [itemId]: 'Chỉ còn 0 sản phẩm. Sản phẩm đã hết hàng.',
+        [itemId]: message,
       }))
+      setToastMessage(message)
       dispatch(fetchCart())
       return
     }
@@ -91,10 +90,15 @@ export const CartPage = () => {
 
     // Chặn sớm ở client dựa trên tồn kho đã biết
     if (targetQty > maxAllowed) {
+      const message =
+        currentQty >= maxAllowed
+          ? `Chỉ còn ${stock} sản phẩm. Quý khách đã đạt giới hạn tồn kho.`
+          : `Chỉ còn ${stock} sản phẩm. Số lượng đã được tự động điều chỉnh.`
       setRowErrors((prev) => ({
         ...prev,
-        [itemId]: `Chỉ còn ${stock} sản phẩm`,
+        [itemId]: message,
       }))
+      setToastMessage(message)
 
       if (currentQty >= maxAllowed) {
         return
@@ -126,17 +130,21 @@ export const CartPage = () => {
       const data = errorObj.data
       if (data?.available_stock !== undefined) {
         if (data.available_stock <= 0) {
+          const message = 'Chỉ còn 0 sản phẩm. Sản phẩm đã hết hàng.'
           setRowErrors((prev) => ({
             ...prev,
-            [itemId]: 'Chỉ còn 0 sản phẩm. Sản phẩm đã hết hàng.',
+            [itemId]: message,
           }))
+          setToastMessage(message)
         } else {
           // Tự động điều chỉnh về số tồn khả dụng tối đa được máy chủ trả về
           const serverMaxAllowed = Math.min(data.available_stock, 20)
+          const message = `Chỉ còn ${data.available_stock} sản phẩm. Đã tự động điều chỉnh số lượng.`
           setRowErrors((prev) => ({
             ...prev,
-            [itemId]: `Chỉ còn ${data.available_stock} sản phẩm. Đã tự động điều chỉnh số lượng.`,
+            [itemId]: message,
           }))
+          setToastMessage(message)
           // Gọi cập nhật lại mức cho phép
           dispatch(
             updateCartItemQuantity({
@@ -147,15 +155,19 @@ export const CartPage = () => {
           )
         }
       } else if (data?.errors?.quantity?.[0]) {
+        const message = data.errors.quantity[0]
         setRowErrors((prev) => ({
           ...prev,
-          [itemId]: data.errors!.quantity![0],
+          [itemId]: message,
         }))
+        setToastMessage(message)
       } else {
+        const message = data?.message || 'Không thể cập nhật số lượng.'
         setRowErrors((prev) => ({
           ...prev,
-          [itemId]: data?.message || 'Không thể cập nhật số lượng.',
+          [itemId]: message,
         }))
+        setToastMessage(message)
       }
     }
   }
@@ -266,6 +278,10 @@ export const CartPage = () => {
                   const hasProduct = Boolean(item.product)
                   const productName = item.product?.name || 'Sản phẩm không còn được bán'
                   const productSlug = item.product?.slug
+                  const itemImage =
+                    item.variant?.image !== undefined
+                      ? item.variant.image
+                      : item.product?.mainImage
 
                   return (
                     <li
@@ -281,11 +297,11 @@ export const CartPage = () => {
                           className={styles.imageLink}
                           aria-label={`Xem chi tiết thiết kế ${productName}`}
                         >
-                          {item.product?.mainImage?.url ? (
+                          {itemImage?.url ? (
                             <img
-                              src={item.product.mainImage.url}
+                              src={itemImage.url}
                               alt={
-                                item.product.mainImage.altText || productName
+                                itemImage.altText || productName
                               }
                               className={styles.itemImage}
                               loading="lazy"
@@ -543,35 +559,6 @@ export const CartPage = () => {
             </aside>
           </div>
         )}
-
-        {/* 3 KHU VỰC GỢI Ý SẢN PHẨM TRÊN TRANG GIỎ HÀNG */}
-        <ProductCarouselSection
-          title="Gợi Ý Cho Giỏ Hàng Của Bạn"
-          products={recommended.products}
-          isLoading={recommended.isLoading}
-          error={recommended.error}
-          onRetry={recommended.retry}
-          testId="cart-recommended-section"
-        />
-
-        <ProductCarouselSection
-          title="Sản Phẩm Bán Chạy"
-          products={bestSellers.products}
-          isLoading={bestSellers.isLoading}
-          error={bestSellers.error}
-          onRetry={bestSellers.retry}
-          badgeText="BÁN CHẠY"
-          testId="cart-best-sellers-section"
-        />
-
-        <ProductCarouselSection
-          title="Sản Phẩm Đã Xem Gần Đây"
-          products={recentlyViewed.products}
-          isLoading={recentlyViewed.isLoading}
-          error={recentlyViewed.error}
-          onRetry={recentlyViewed.retry}
-          testId="cart-recently-viewed-section"
-        />
       </div>
 
       {/* MODAL XÁC NHẬN LÀM TRỐNG GIỎ HÀNG */}
@@ -606,6 +593,13 @@ export const CartPage = () => {
           tác này không thể khôi phục lại.
         </p>
       </Modal>
+
+      <Toast
+        isOpen={Boolean(toastMessage)}
+        message={toastMessage || ''}
+        type="error"
+        onClose={() => setToastMessage(null)}
+      />
     </main>
   )
 }

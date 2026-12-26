@@ -61,7 +61,7 @@ class CartController extends Controller
             ->with([
                 'color',
                 'size',
-                'product' => fn($q) => $q->withTrashed()->with('mainImage'),
+                'product' => fn($q) => $q->withTrashed()->with(['mainImage', 'images']),
             ])
             ->get()
             ->keyBy('id');
@@ -357,7 +357,7 @@ class CartController extends Controller
         $cartItem->load([
             'variant.color',
             'variant.size',
-            'variant.product' => fn($q) => $q->withTrashed()->with('mainImage'),
+            'variant.product' => fn($q) => $q->withTrashed()->with(['mainImage', 'images']),
         ]);
 
         return response()->json([
@@ -431,7 +431,7 @@ class CartController extends Controller
         $cartItem->load([
             'variant.color',
             'variant.size',
-            'variant.product' => fn($q) => $q->withTrashed()->with('mainImage'),
+            'variant.product' => fn($q) => $q->withTrashed()->with(['mainImage', 'images']),
         ]);
 
         return response()->json([
@@ -513,7 +513,7 @@ class CartController extends Controller
             ->with([
                 'variant.color',
                 'variant.size',
-                'variant.product' => fn($q) => $q->withTrashed()->with('mainImage'),
+                'variant.product' => fn($q) => $q->withTrashed()->with(['mainImage', 'images']),
             ])
             ->orderBy('id', 'asc')
             ->get();

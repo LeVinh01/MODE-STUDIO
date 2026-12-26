@@ -272,6 +272,15 @@ export const mapApiCartItemToCartItem = (item: ApiCartItem): CartItem => {
         : null,
       stockQuantity: item.variant.stock_quantity ?? 0,
       isActive: Boolean(item.variant.is_active),
+      image:
+        item.variant.image === undefined
+          ? undefined
+          : item.variant.image
+            ? {
+                url: item.variant.image.url,
+                altText: item.variant.image.alt_text,
+              }
+            : null,
     },
     product: item.product
       ? {

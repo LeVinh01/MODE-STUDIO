@@ -127,6 +127,10 @@ export const RegisterPage = () => {
     return Object.keys(errors).length === 0
   }
 
+  const showGeneralError = (message: string) => {
+    setGeneralError(message)
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setGeneralError(null)
@@ -180,7 +184,7 @@ export const RegisterPage = () => {
               valErrors.password_confirmation[0]
 
           setFieldErrors(newFieldErrors)
-          setGeneralError(
+          showGeneralError(
             (data as ApiValidationErrorResponse).message ||
               'Dữ liệu nhập vào chưa chính xác.',
           )
@@ -194,18 +198,18 @@ export const RegisterPage = () => {
             }
           }
           setRetryCountdown(seconds)
-          setGeneralError(
+          showGeneralError(
             (data as { message?: string })?.message ||
               `Bạn đã gửi yêu cầu quá nhiều lần. Vui lòng thử lại sau ${seconds} giây.`,
           )
         } else {
-          setGeneralError(
+          showGeneralError(
             (data as { message?: string })?.message ||
               'Đã có lỗi xảy ra trong quá trình đăng ký. Vui lòng thử lại.',
           )
         }
       } else {
-        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+        showGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
       }
     } finally {
       setIsSubmitting(false)
@@ -243,23 +247,23 @@ export const RegisterPage = () => {
           if (valErrors.code?.[0]) {
             setOtpError(valErrors.code[0])
           }
-          setGeneralError(message || 'Mã OTP không hợp lệ hoặc đã hết hạn.')
+          showGeneralError(message || 'Mã OTP không hợp lệ hoặc đã hết hạn.')
         } else if (status === 429) {
           const retryHeader = err.response.headers?.['retry-after']
           const parsed = retryHeader ? parseInt(String(retryHeader), 10) : 60
           const seconds = Number.isFinite(parsed) && parsed > 0 ? parsed : 60
           setRetryCountdown(seconds)
-          setGeneralError(
+          showGeneralError(
             message ||
               `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${seconds} giây.`,
           )
         } else {
-          setGeneralError(
+          showGeneralError(
             message || 'Xác thực OTP thất bại. Vui lòng thử lại.',
           )
         }
       } else {
-        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+        showGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
       }
     } finally {
       setIsSubmitting(false)
@@ -297,16 +301,16 @@ export const RegisterPage = () => {
           const seconds =
             Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60
           setResendCountdown(seconds)
-          setGeneralError(
+          showGeneralError(
             message || `Vui lòng đợi ${seconds} giây trước khi gửi lại mã.`,
           )
         } else {
-          setGeneralError(
+          showGeneralError(
             message || 'Không thể gửi lại mã OTP. Vui lòng thử lại sau.',
           )
         }
       } else {
-        setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
+        showGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.')
       }
     } finally {
       setIsResending(false)

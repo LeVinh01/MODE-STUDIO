@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Brand extends Model
 {
-    protected $fillable = ['name', 'slug', 'description', 'logo_url', 'is_active'];
+    protected $fillable = ['name', 'slug', 'description', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',

@@ -63,19 +63,20 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
     if (currentRange !== 'custom') {
       return currentRange
     }
+
     const today = getTodayVn()
     const last7 = getDaysAgoVn(6)
-    const last30 = getDaysAgoVn(29)
-    const last90 = getDaysAgoVn(89)
     const monthStart = getStartOfMonthVn()
+    const yearStart = `${today.slice(0, 4)}-01-01`
 
     const fromVal = customFrom || inputFrom
     const toVal = customTo || inputTo
 
+    if (toVal === today && fromVal === today) return 'today'
     if (toVal === today && fromVal === last7) return '7d'
-    if (toVal === today && fromVal === last30) return '30d'
-    if (toVal === today && fromVal === last90) return '90d'
     if (toVal === today && fromVal === monthStart) return 'this_month'
+    if (toVal === today && fromVal === yearStart) return 'this_year'
+
     return 'custom'
   }
 
@@ -128,8 +129,20 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
         className={`${styles.container} ${isSticky ? styles.isSticky : ''}`}
       >
         <div className={styles.mainRow}>
-          {/* Preset Group (Restored original buttons + 90d) */}
-          <div className={styles.presetGroup} role="group" aria-label="Chọn khoảng thời gian nhanh">
+          {/* Preset Group */}
+          <div
+            className={styles.presetGroup}
+            role="group"
+            aria-label="Chọn khoảng thời gian nhanh"
+          >
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === 'today' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('today')}
+            >
+              Hôm nay
+            </button>
+
             <button
               type="button"
               className={`${styles.presetBtn} ${activePreset === '7d' ? styles.active : ''}`}
@@ -137,26 +150,21 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
             >
               7 ngày qua
             </button>
-            <button
-              type="button"
-              className={`${styles.presetBtn} ${activePreset === '30d' ? styles.active : ''}`}
-              onClick={() => handleSelectPreset('30d')}
-            >
-              30 ngày qua
-            </button>
-            <button
-              type="button"
-              className={`${styles.presetBtn} ${activePreset === '90d' ? styles.active : ''}`}
-              onClick={() => handleSelectPreset('90d')}
-            >
-              90 ngày qua
-            </button>
+
             <button
               type="button"
               className={`${styles.presetBtn} ${activePreset === 'this_month' ? styles.active : ''}`}
               onClick={() => handleSelectPreset('this_month')}
             >
               Tháng này
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === 'this_year' ? styles.active : ''}`}
+              onClick={() => handleSelectPreset('this_year')}
+            >
+              Năm nay
             </button>
           </div>
 

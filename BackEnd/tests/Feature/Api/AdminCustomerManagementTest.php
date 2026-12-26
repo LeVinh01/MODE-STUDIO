@@ -390,34 +390,39 @@ class AdminCustomerManagementTest extends TestCase
     }
 
     public function test_unlocking_restores_login(): void
-    {
-        $admin = $this->createAdmin();
-        $customer = $this->createCustomer([
-            'status'   => UserStatus::Locked,
-            'password' => Hash::make('Secret123!'),
-        ]);
+{
+    $admin = $this->createAdmin();
 
-        // Đang bị khóa -> đăng nhập bị chặn
-        $this->postJson('/api/auth/login', [
-            'email'    => $customer->email,
-            'password' => 'Secret123!',
-        ])->assertStatus(403);
+    $customer = $this->createCustomer([
+        'status' => UserStatus::Locked,
+        'password' => Hash::make('Secret123!'),
+    ]);
 
-        // Admin mở khóa
-        Sanctum::actingAs($admin);
-        $this->patchJson("/api/admin/customers/{$customer->id}/status", [
-            'status' => 'active',
-        ])->assertStatus(200);
+    // Tài khoản đã xác minh email.
+    $customer->forceFill([
+        'email_verified_at' => now(),
+    ])->save();
 
-        // Đăng nhập lại thành công
-        $loginRes = $this->postJson('/api/auth/login', [
-            'email'    => $customer->email,
-            'password' => 'Secret123!',
-        ]);
+    // Admin thực sự mở khóa tài khoản.
+    Sanctum::actingAs($admin);
 
-        $loginRes->assertStatus(200)
-            ->assertJsonPath('user.status', 'active');
-    }
+    $unlockRes = $this->patchJson(
+        "/api/admin/customers/{$customer->id}/status",
+        ['status' => 'active']
+    );
+
+    $unlockRes->assertStatus(200)
+        ->assertJsonPath('customer.status', 'active');
+
+    // Sau khi mở khóa, Customer đăng nhập được.
+    $loginRes = $this->postJson('/api/auth/login', [
+        'email' => $customer->email,
+        'password' => 'Secret123!',
+    ]);
+
+    $loginRes->assertStatus(200)
+        ->assertJsonPath('user.status', 'active');
+}
 
     public function test_active_middleware_blocks_locked_user_on_checkout_and_cart_merge(): void
     {

@@ -75,8 +75,26 @@ class CartItemResource extends JsonResource
                     'size'           => null,
                     'stock_quantity' => 0,
                     'is_active'      => false,
+                    'image'          => null,
                 ];
             } else {
+                $variantImage = null;
+                $sharedImage = null;
+
+                if ($product && $product->relationLoaded('images')) {
+                    if ($variant->color_id !== null) {
+                        $variantImage = $product->images->first(
+                            fn($img) => $img->color_id !== null && (int) $img->color_id === (int) $variant->color_id
+                        );
+                    }
+
+                    $sharedImage = $product->images->first(
+                        fn($img) => $img->color_id === null
+                    );
+                }
+
+                $resolvedImage = $variantImage ?? $sharedImage;
+
                 $variantData = [
                     'id'             => $variant->id,
                     'sku'            => $variant->sku,
@@ -91,6 +109,10 @@ class CartItemResource extends JsonResource
                     ] : null,
                     'stock_quantity' => (int) $variant->stock_quantity,
                     'is_active'      => (bool) $variant->is_active,
+                    'image'          => $resolvedImage ? [
+                        'url'      => $resolvedImage->image_url,
+                        'alt_text' => $resolvedImage->alt_text,
+                    ] : null,
                 ];
             }
         }

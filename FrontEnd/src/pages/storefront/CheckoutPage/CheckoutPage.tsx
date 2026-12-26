@@ -35,6 +35,7 @@ import { BRAND_NAME } from '@/config/brand'
 import { Input, Textarea, Button, Badge } from '@/components/common'
 import { Breadcrumbs } from '@/components/navigation'
 import { Spinner } from '@/components/feedback'
+import { Toast } from '@/components/feedback/Toast'
 import styles from './CheckoutPage.module.scss'
 
 const PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
@@ -127,6 +128,7 @@ export const CheckoutPage = () => {
   // Validation & Error State
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [insufficientStockItems, setInsufficientStockItems] = useState<
     ApiInsufficientStockItem[]
   >([])
@@ -242,9 +244,10 @@ export const CheckoutPage = () => {
 
     // 2. Kiểm tra tính hợp lệ của giỏ hàng
     if (hasUnpurchasableItems || hasOutOfStock || items.length === 0) {
-      setSubmitError(
-        'Giỏ hàng có sản phẩm không thể thanh toán hoặc đã hết hàng. Vui lòng quay lại giỏ hàng để cập nhật.',
-      )
+      const message =
+        'Giỏ hàng có sản phẩm không thể thanh toán hoặc đã hết hàng. Vui lòng quay lại giỏ hàng để cập nhật.'
+      setSubmitError(message)
+      if (hasUnpurchasableItems || hasOutOfStock) setToastMessage(message)
       return
     }
 
@@ -257,6 +260,7 @@ export const CheckoutPage = () => {
     submitLockRef.current = true
     setIsSubmitting(true)
     setSubmitError(null)
+    setToastMessage(null)
     setInsufficientStockItems([])
     setIsPossibleDuplicateOrder(false)
 
@@ -322,10 +326,11 @@ export const CheckoutPage = () => {
       // TRƯỜNG HỢP 1: Lỗi 422 không đủ hàng trong kho
       if (status === 422 && errorData?.insufficient_items?.length) {
         setInsufficientStockItems(errorData.insufficient_items)
-        setSubmitError(
+        const message =
           errorData.message ||
-            'Một số sản phẩm không đủ số lượng trong kho. Vui lòng kiểm tra lại.',
-        )
+          'Một số sản phẩm không đủ số lượng trong kho. Vui lòng kiểm tra lại.'
+        setSubmitError(message)
+        setToastMessage(message)
         // Nạp lại giỏ để cập nhật số tồn kho mới nhất từ DB
         dispatch(fetchCart())
         return
@@ -592,7 +597,11 @@ export const CheckoutPage = () => {
                   {items.map((item) => {
                     const productName =
                       item.product?.name || 'Sản phẩm không xác định'
-                    const thumbnail = item.product?.mainImage?.url || ''
+                    const itemImage =
+                      item.variant?.image !== undefined
+                        ? item.variant.image
+                        : item.product?.mainImage
+                    const thumbnail = itemImage?.url || ''
                     const colorName = item.variant?.color?.name
                     const sizeName = item.variant?.size?.name
 
@@ -763,6 +772,13 @@ export const CheckoutPage = () => {
           </div>
         </form>
       </div>
+
+      <Toast
+        isOpen={Boolean(toastMessage)}
+        message={toastMessage || ''}
+        type="error"
+        onClose={() => setToastMessage(null)}
+      />
     </main>
   )
 }

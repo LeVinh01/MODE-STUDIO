@@ -136,6 +136,10 @@ class UserProfileTest extends TestCase
     public function test_change_password_successfully_and_revokes_other_tokens(): void
     {
         $user = $this->createCustomer();
+        
+        $user->forceFill([
+        'email_verified_at' => now(),
+        ])->save();
 
         // Create 2 tokens for user
         $currentToken = $user->createToken('current_session');

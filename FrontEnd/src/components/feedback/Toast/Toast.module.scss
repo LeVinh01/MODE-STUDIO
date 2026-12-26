@@ -1,3 +1,4 @@
+
 @use '@/styles/abstracts' as *;
 
 .toastContainer {
@@ -86,11 +87,41 @@
   }
 }
 
+// Kích thước lớn dành riêng cho thông báo tồn kho
+.toastLarge {
+  position: fixed;
+  top: calc(64px + var(--space-6));
+  right: var(--space-6);
+  z-index: 99999;
+
+  max-width: 520px;
+  min-width: 360px;
+  padding: var(--space-4) var(--space-5);
+  gap: var(--space-3);
+
+  .message {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 640px) {
+  .toastLarge {
+    top: auto;
+    bottom: var(--space-4);
+    left: var(--space-4);
+    right: var(--space-4);
+    max-width: none;
+    min-width: 0;
+  }
+}
+
 @keyframes slideIn {
   from {
     opacity: 0;
     transform: translateY(-8px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);

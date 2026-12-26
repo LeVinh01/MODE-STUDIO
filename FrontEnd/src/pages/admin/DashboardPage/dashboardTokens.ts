@@ -35,6 +35,7 @@ export const DASHBOARD_THEME = {
 } as const
 
 export const RANGE_OPTIONS = [
+  { value: 'today', label: 'Hôm nay', periodText: 'hôm qua' },
   { value: '7d', label: '7 ngày qua', periodText: '7 ngày trước' },
   { value: '30d', label: '30 ngày qua', periodText: '30 ngày trước' },
   { value: '90d', label: '90 ngày qua', periodText: '90 ngày trước' },

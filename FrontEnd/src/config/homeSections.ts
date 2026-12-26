@@ -50,12 +50,22 @@ export interface HomeProductRowConfig {
 export type HomeGender = 'women' | 'men'
 
 export interface HomeGenderConfig {
+  hero: HeroSectionConfig
   categoryGrid: CategoryGridSectionConfig
   productRows: HomeProductRowConfig[]
 }
 
 export const GENDER_HOME_CONFIG: Record<HomeGender, HomeGenderConfig> = {
   women: {
+    hero: {
+      type: 'hero',
+      videoSrc: '',
+      poster: '/images/home/banners/Banner_1.avif',
+      title: "THE WOMEN'S COLLECTION",
+      subtitle: 'Thanh lịch trong từng đường nét. Tinh tế trong từng lựa chọn.',
+      ctaLabel: 'KHÁM PHÁ BỘ SƯU TẬP',
+      ctaHref: '/products?category=women',
+    },
     categoryGrid: {
       type: 'category_grid',
       title: 'Tìm theo danh mục',
@@ -86,6 +96,15 @@ export const GENDER_HOME_CONFIG: Record<HomeGender, HomeGenderConfig> = {
     ],
   },
   men: {
+    hero: {
+      type: 'hero',
+      videoSrc: '',
+      poster: '/images/home/banners/Banner_2.avif',
+      title: "THE MEN'S COLLECTION",
+      subtitle: 'Bản lĩnh từ sự tối giản. Chỉn chu trong từng chi tiết.',
+      ctaLabel: 'KHÁM PHÁ BỘ SƯU TẬP',
+      ctaHref: '/products?category=men',
+    },
     categoryGrid: {
       type: 'category_grid',
       title: 'Tìm theo danh mục',
@@ -125,11 +144,11 @@ export interface HomeConfig {
 }
 
 export const HOME_CONFIG: HomeConfig = {
-  // S1: Hero Video Banner
+  // S1: Hero Banner (static image)
   hero: {
     type: 'hero',
-    videoSrc: '/videos/hero.mp4',
-    poster: '/images/home/hero-poster.jpg',
+    videoSrc: '',
+    poster: '/images/home/banners/Banner_1.avif',
     title: 'NGHỆ THUẬT MAY ĐO HIỆN ĐẠI',
     subtitle: 'Bộ sưu tập tối giản chế tác từ sợi len và chất liệu tự nhiên thượng hạng',
     ctaLabel: 'KHÁM PHÁ BỘ SƯU TẬP',

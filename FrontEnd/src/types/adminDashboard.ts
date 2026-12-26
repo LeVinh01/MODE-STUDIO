@@ -42,13 +42,14 @@ export interface AdminDashboardFilterParams {
   limit?: number
 }
 
-export type DashboardPresetPeriod = '7days' | '30days' | 'this_month' | 'custom'
+export type DashboardPresetPeriod = | 'today' | '7days' | '30days' | 'this_month' | 'custom'
 
 // =============================================================================
 // Unified Dashboard Redesign Types
 // =============================================================================
 
 export type DashboardRange =
+  | 'today'
   | '7d'
   | '30d'
   | '90d'
@@ -169,87 +170,8 @@ export interface AdminUnifiedDashboardData {
 // Product / Category Performance Panel Types (Phase 4)
 // =============================================================================
 
-export type ItemPerformanceTargetType = 'product' | 'category'
 
-export interface ItemPerformanceSummary {
-  units_sold: number
-  revenue: number
-  share_of_total_revenue: number
-  total_merchandise_revenue: number
-}
-
-export interface ItemPerformanceDelta {
-  units_sold: number | null
-  revenue: number | null
-  share_of_total_revenue: number | null
-}
-
-export interface ItemPerformanceTimelinePoint {
-  date: string
-  label: string
-  units_sold: number
-  revenue: number
-}
-
-export interface ItemPerformanceData {
-  target_type: ItemPerformanceTargetType
-  target_id: number
-  target_name: string
-  target_image: string | null
-  range: string
-  current_period: DashboardPeriodInfo
-  previous_period: DashboardPeriodInfo
-  granularity: 'day' | 'week' | 'month'
-  summary: ItemPerformanceSummary
-  previous_summary: ItemPerformanceSummary
-  delta: ItemPerformanceDelta
-  timeline: ItemPerformanceTimelinePoint[]
-}
-
-export interface ItemPerformanceQueryParams {
-  target_type: ItemPerformanceTargetType
-  target_id: number
-  range?: DashboardRange
-  from?: string
-  to?: string
-  granularity?: 'auto' | 'day' | 'week' | 'month'
-}
 // =============================================================================
 // SKU Analytics
 // =============================================================================
 
-export interface SkuAnalyticsPeriod {
-  from: string
-  to: string
-}
-
-export interface SkuAnalyticsSummary {
-  sku_count: number
-  units_sold: number
-  revenue: number
-}
-
-export interface SkuAnalyticsItem {
-  variant_id: number
-  sku: string
-  product_name: string
-  color_name: string
-  size_name: string
-  units_sold: number
-  revenue: number
-  current_stock: number
-  variant_status: 'active' | 'inactive' | 'deleted'
-  orders_count: number
-}
-
-export interface SkuAnalyticsData {
-  period: SkuAnalyticsPeriod
-  summary: SkuAnalyticsSummary
-  items: SkuAnalyticsItem[]
-}
-
-export interface SkuAnalyticsQueryParams {
-  range?: DashboardRange
-  from?: string
-  to?: string
-}

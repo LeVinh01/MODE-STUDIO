@@ -6,7 +6,6 @@ import {
   ProductRow,
 } from '@/components/storefront'
 import {
-  HOME_CONFIG,
   GENDER_HOME_CONFIG,
   type HomeGender,
 } from '@/config/homeSections'
@@ -16,7 +15,6 @@ import styles from './HomePage.module.scss'
 export const HomePage: React.FC = () => {
   const location = useLocation()
 
-  // Derive gender from URL: /nam -> 'men', / or /nu -> 'women'
   const gender: HomeGender = useMemo(() => {
     if (location.pathname === '/nam' || location.pathname.startsWith('/nam/')) {
       return 'men'
@@ -32,16 +30,16 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className={styles.homePage} key={gender}>
-      {/* S1: Hero Video Banner */}
-      <HeroVideoBanner config={HOME_CONFIG.hero} />
+      {/* S1: Hero Banner riêng cho từng giới tính */}
+      <HeroVideoBanner config={genderConfig.hero} />
 
-      {/* S2: Category Icon Grid (Leaf-only per gender, Uniqlo style) */}
+      {/* S2: Category Grid hiện tại */}
       <CategoryIconGrid
         config={genderConfig.categoryGrid}
         gender={gender}
       />
 
-      {/* S3: 4 Category Product Rows per gender (Empty rows are automatically hidden) */}
+      {/* S3: Các hàng sản phẩm hiện tại */}
       {genderConfig.productRows.map((row) => (
         <ProductRow
           key={`${gender}-${row.title}`}
